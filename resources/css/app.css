@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+    /* Panneau "métal" utilisé partout dans l'interface */
+    .panneau {
+        @apply bg-coque/80 border border-acier rounded-xl shadow-lg shadow-black/40 backdrop-blur;
+    }
+    .titre-section {
+        @apply font-titre text-sm uppercase tracking-[0.2em] text-radar;
+    }
+}
+
+body {
+    background:
+        radial-gradient(ellipse at top, rgba(62, 224, 197, 0.08), transparent 60%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 40px),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 40px),
+        #07111f;
+}
