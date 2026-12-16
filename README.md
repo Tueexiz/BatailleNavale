@@ -8,6 +8,8 @@ Application web de Bataille Navale (Laravel 11 + Laravel Reverb), avec progressi
 - `feature/<sujet>` : nouvelle fonctionnalité (ex. `feature/mcd`, `feature/socle-laravel`)
 - `fix/<sujet>` : correction de bug
 
+Notes du projet (coffre Obsidian) : dossier [`obsidian/`](obsidian/00%20-%20Accueil.md).
+
 ## Stack
 
 - **Backend** : Laravel 11, authentification Breeze (Blade)
