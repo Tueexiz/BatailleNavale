@@ -1,0 +1,62 @@
+{{-- Maquette 07 : In-Game, placement des bateaux & caisses --}}
+<x-app-layout>
+    <x-slot name="titre">Placement</x-slot>
+
+    <div x-data="placement(10)" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 lg:grid-cols-[1fr_300px]">
+
+        {{-- Scène 3D --}}
+        <div class="panneau relative overflow-hidden">
+            <div class="absolute top-3 inset-x-0 flex justify-around pointer-events-none z-10">
+                <span class="titre-section">Ta flotte</span>
+                <span class="titre-section !text-alerte">Grille ennemie</span>
+            </div>
+            <div x-ref="scene" class="h-[60vh] min-h-[420px] w-full"></div>
+            <p class="absolute bottom-3 inset-x-0 text-center text-xs text-slate-400 pointer-events-none">
+                Clic : poser · R : tourner · Clic-glisser : tourner la caméra · Molette : zoom
+            </p>
+        </div>
+
+        {{-- Panneau de contrôle --}}
+        <aside class="panneau p-5 space-y-5 h-fit">
+            <div>
+                <h2 class="titre-section">Étape</h2>
+                <p class="mt-1 text-lg" x-show="etape === 'navires'">Place tes navires sur ta grille.</p>
+                <p class="mt-1 text-lg" x-show="etape === 'caisses'">
+                    Cache <span class="text-or" x-text="caissesRestantes"></span> caisse(s) sur la grille ennemie.
+                </p>
+                <p class="mt-1 text-lg text-radar" x-show="etape === 'termine'">Prêt au combat !</p>
+            </div>
+
+            <ul class="space-y-1">
+                <template x-for="(navire, i) in flotte" :key="navire.nom">
+                    <li class="flex items-center justify-between px-3 py-2 rounded-md border"
+                        :class="i < navires.length ? 'border-acier text-slate-500 line-through'
+                              : (i === indexNavire ? 'border-radar text-radar' : 'border-acier/50')">
+                        <span x-text="navire.nom"></span>
+                        <span class="flex gap-0.5">
+                            <template x-for="n in navire.taille"><span class="w-2.5 h-2.5 rounded-sm bg-current"></span></template>
+                        </span>
+                    </li>
+                </template>
+            </ul>
+
+            <div class="flex gap-2">
+                <x-secondary-button class="flex-1 justify-center" @click="tourner()" x-bind:disabled="etape !== 'navires'">
+                    <span x-text="orientation === 'H' ? '↔ Horizontal' : '↕ Vertical'"></span>
+                </x-secondary-button>
+                <x-secondary-button class="flex-1 justify-center" @click="aleatoire()">Aléatoire</x-secondary-button>
+            </div>
+
+            <div class="flex gap-2">
+                <x-secondary-button class="justify-center" @click="recommencer()">Recommencer</x-secondary-button>
+                <x-primary-button type="button" class="flex-1" @click="valider()" x-bind:disabled="etape !== 'termine' || valide">
+                    <span x-text="valide ? 'Validé ✓' : 'Valider'"></span>
+                </x-primary-button>
+            </div>
+
+            <p x-show="valide" class="text-sm text-slate-400">
+                Placement validé. Le lancement de la partie contre l'IA sera branché à l'étape suivante.
+            </p>
+        </aside>
+    </div>
+</x-app-layout>
