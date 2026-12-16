@@ -1,0 +1,82 @@
+# Modèle de données — Bataille Navale
+
+Le diagramme modifiable est dans [`MCD.drawio`](MCD.drawio). Ouvre-le sur https://app.diagrams.net ou avec l'extension VS Code « Draw.io Integration ».
+
+Légende (Merise) :
+- **Rectangle bleu** = entité. Le premier attribut, souligné, est l'identifiant.
+- **Ellipse jaune** = association, avec ses éventuels attributs.
+- **Cardinalités** `min,max` : combien de fois une occurrence de l'entité participe à l'association.
+
+---
+
+## 1. Dictionnaire des entités
+
+| Entité | Rôle | Attributs |
+|---|---|---|
+| **JOUEUR** | Un compte | pseudo, email, mot_de_passe, niveau, xp, monnaie, statut_presence (hors_ligne / en_ligne / en_salon / en_partie) |
+| **TYPE_BATEAU** | Les 5 classes de navires (catalogue fixe) | nom, taille (5, 4, 3, 3, 2) |
+| **ARME** | Arme spéciale vendue en boutique (catalogue) | nom, description, niveau_requis, prix, recharge_tirs (nb de tirs normaux avant activation), effet |
+| **EXEMPLAIRE_ARME** | Une arme **achetée** : une ligne par exemplaire | date_achat |
+| **SERIE** | Bonus de série de tirs (scorestreak, catalogue) | nom, description, tirs_requis, effet, cible (soi / adversaire) |
+| **SALON** | Lobby d'avant-partie | code, taille_equipe (1 à 16), statut |
+| **PARTIE** | Un match | mode (ia / 1v1 / equipe), taille_grille, statut (placement / en_cours / terminee), numero_tour, equipe_gagnante |
+| **PARTICIPANT** | Un joueur **dans une partie** donnée (ou l'IA) | equipe (1 ou 2), est_ia, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee |
+| **NAVIRE** | Un bateau posé sur une grille pendant une partie | x, y, orientation (H/V), est_coule, compteur_recharge |
+| **CAISSE** | Caisse bonus posée sur la grille adverse | equipe_cible, x, y, gain_monnaie, gain_xp |
+| **TIR** | Un tir effectué | equipe_cible, x, y, resultat (rate / touche / coule / caisse), type_tir (normal / arme / serie), numero_tour |
+
+## 2. Associations et cardinalités (comment les lire)
+
+| Association | Lecture |
+|---|---|
+| ETRE_AMI (JOUEUR ↔ JOUEUR) | Association **réflexive** : un joueur peut demander 0..n amis et en recevoir 0..n. Attributs : statut (en_attente / acceptee), date_demande |
+| HEBERGER | Un salon a **1 seul** hôte ; un joueur peut héberger 0..n salons |
+| REJOINDRE | Un salon contient 1..n joueurs ; attributs equipe, est_pret (statut *Prêt / En attente*) |
+| LANCER | Un salon peut lancer 0..n parties ; une partie vient de 0 ou 1 salon (une partie contre l'IA n'a pas de salon) |
+| PARTICIPER | Une partie a **au moins 2** participants (jusqu'à 32 en 16v16) ; un participant appartient à 1 seule partie |
+| JOUER | Un participant est joué par **0 ou 1** joueur : **0 = c'est l'IA** |
+| POSSEDER | Un exemplaire appartient à 1 seul joueur |
+| CORRESPONDRE | Un exemplaire est une copie d'1 seule arme du catalogue |
+| COMPATIBLE | Une arme est liée à **0 ou 1** type de bateau : **0 = arme universelle** |
+| EQUIPER | Un exemplaire est équipé sur **0 ou 1** bateau : c'est la règle « une arme = un seul bateau à la fois » |
+| DEPLOYER | Un participant déploie ses navires (5 par joueur) |
+| ETRE_DE_TYPE | Chaque navire posé est d'un type (porte-avions…) |
+| EMBARQUER | Le navire garde l'exemplaire d'arme qui était équipé au lancement de la partie |
+| POSER / RECUPERER | Un participant pose des caisses ; une caisse est récupérée par 0 ou 1 participant |
+| EFFECTUER | Un tir est effectué par 1 participant |
+| TOUCHER | Un tir touche 0 ou 1 navire (0 = raté ou caisse) |
+| UTILISER | Un tir utilise 0 ou 1 arme spéciale (0 = tir normal) |
+| DECLENCHER | Un participant déclenche des séries pendant la partie (attribut numero_tour) |
+
+### Règles de gestion qui ne se voient pas sur le schéma
+1. Un joueur n'équipe qu'**un exemplaire par type de bateau** (contrainte d'unicité dans le MLD).
+2. Un exemplaire ne s'équipe que sur un type de bateau **compatible** : celui de l'arme, ou n'importe lequel si l'arme est universelle. C'est vérifié en PHP.
+3. **Grille d'équipe** : en mode équipe, chaque équipe partage une grande grille. C'est pour ça que TIR et CAISSE visent une `equipe_cible` et pas un joueur. En 1v1, une équipe = un joueur, donc le même modèle marche partout.
+4. **Courbe d'XP** : pas de table, c'est une formule : XP pour passer du niveau *n* à *n+1* = `100 × n^1,5` (arrondi).
+5. **Taille de grille** : 10×10 en 1v1, puis elle grandit avec le nombre de joueurs (formule dans le code, stockée dans `parties.taille_grille`).
+
+---
+
+## 3. MLD (passage aux tables)
+
+Règles de passage :
+- une association **1,1 ↔ 0,n** devient une **clé étrangère** du côté 1,1 ;
+- une association **0,1** devient une clé étrangère **nullable** ;
+- une association **n,n** devient une **table de liaison**.
+
+> `#` = clé étrangère, souligné = clé primaire. On garde `users` pour JOUEUR parce que c'est la table attendue par l'authentification de Laravel.
+
+- **users** (<u>id</u>, pseudo, email, password, niveau, xp, monnaie, statut_presence, created_at, updated_at)
+- **amities** (<u>#demandeur_id, #receveur_id</u>, statut, created_at) — *table de liaison n,n*
+- **types_bateaux** (<u>id</u>, nom, taille)
+- **armes** (<u>id</u>, nom, description, niveau_requis, prix, recharge_tirs, effet, #type_bateau_id NULL)
+- **exemplaires_armes** (<u>id</u>, #user_id, #arme_id, #type_bateau_equipe_id NULL, created_at) — UNIQUE(user_id, type_bateau_equipe_id)
+- **series** (<u>id</u>, nom, description, tirs_requis, effet, cible)
+- **salons** (<u>id</u>, code, #hote_id, taille_equipe, statut, created_at)
+- **membres_salon** (<u>#salon_id, #user_id</u>, equipe, est_pret) — *table de liaison n,n*
+- **parties** (<u>id</u>, #salon_id NULL, mode, taille_grille, statut, numero_tour, equipe_gagnante, debut_at, fin_at)
+- **participants** (<u>id</u>, #partie_id, #user_id NULL, equipe, est_ia, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee)
+- **navires** (<u>id</u>, #participant_id, #type_bateau_id, #exemplaire_arme_id NULL, x, y, orientation, est_coule, compteur_recharge)
+- **caisses** (<u>id</u>, #participant_id, #recupere_par_id NULL, equipe_cible, x, y, gain_monnaie, gain_xp)
+- **tirs** (<u>id</u>, #participant_id, #navire_touche_id NULL, #arme_id NULL, equipe_cible, x, y, resultat, type_tir, numero_tour, created_at)
+- **series_declenchees** (<u>id</u>, #participant_id, #serie_id, numero_tour) — *n,n avec un id technique, car la même série peut être déclenchée plusieurs fois*
