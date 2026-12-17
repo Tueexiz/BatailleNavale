@@ -5,7 +5,7 @@ tags: [bataille-navale, todo]
 
 Retour : [[00 - Accueil]]
 
-- [ ] **Caisses** : le cahier des charges dit qu'on pose ses caisses sur la grille adverse et que « celui qui tire dessus » gagne le bonus. Mais celui qui tire sur la grille adverse, c'est soi-même → on récupère ses propres caisses ? À clarifier avec le prof. Le MCD gère les deux cas (`poseur` / `recupere_par`).
+- [x] **Caisses** : tranché le 2026-12-17, voir [[Règle des caisses]].
 - [ ] **Combien de caisses** par joueur ? (3 pour l'instant, constante `NB_CAISSES`)
 - [ ] **Une seule arme par bateau** ? (supposé oui, contrainte UNIQUE dans `exemplaires_armes`)
 - [ ] **Équilibrage** des armes et séries (prix, niveaux, recharges) : valeurs provisoires dans `CatalogueSeeder`

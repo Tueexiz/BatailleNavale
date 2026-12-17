@@ -23,6 +23,7 @@
                 <p class="mt-1 text-lg" x-show="etape === 'navires'">Place tes navires sur ta grille.</p>
                 <p class="mt-1 text-lg" x-show="etape === 'caisses'">
                     Cache <span class="text-or" x-text="caissesRestantes"></span> caisse(s) sur la grille ennemie.
+                    <span class="block text-sm text-slate-400">Elles sont pour toi : tire dessus pendant la partie pour les ramasser.</span>
                 </p>
                 <p class="mt-1 text-lg text-radar" x-show="etape === 'termine'">Prêt au combat !</p>
             </div>
