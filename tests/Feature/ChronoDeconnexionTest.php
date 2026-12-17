@@ -151,6 +151,16 @@ class ChronoDeconnexionTest extends TestCase
         $this->assertEquals(now()->addSeconds(10), $partie->fresh()->fin_tour_at);
     }
 
+    public function test_un_tir_apres_l_echeance_est_refuse(): void
+    {
+        $partie = $this->partie1v1();
+        $this->travel(30 + MoteurDeJeu::MARGE_CHRONO + 1)->seconds();
+
+        $this->actingAs($this->amiral)->postJson("/parties/{$partie->id}/tirs", ['x' => 0, 'y' => 0])
+            ->assertStatus(422)->assertJsonPath('errors.tir.0', 'Temps écoulé : ton tour est passé.');
+        $this->assertSame(0, $this->participantDe($partie, $this->amiral)->nb_tirs);
+    }
+
     public function test_pas_de_chrono_contre_l_ia(): void
     {
         $this->actingAs($this->amiral)->post('/parties/ia');

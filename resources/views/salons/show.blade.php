@@ -7,6 +7,8 @@
             'moiId' => auth()->id(),
             'urls' => [
                 'etat' => route('salons.etat', $salon),
+                'presence' => route('salons.presence', $salon),
+                'intervallePresence' => config('jeu.deconnexion.intervalle_presence'),
                 'equipe' => route('salons.equipe', $salon),
                 'pret' => route('salons.pret', $salon),
                 'inviter' => route('salons.inviter', $salon),

@@ -30,6 +30,9 @@ class MoteurDeJeu
     public const VICTOIRE = ['xp' => 200, 'monnaie' => 150, 'xp_par_touche' => 10];
     public const DEFAITE = ['xp' => 50, 'monnaie' => 40, 'xp_par_touche' => 5];
 
+    // Secondes de tolérance après l'échéance du chrono (temps de trajet de la requête)
+    public const MARGE_CHRONO = 2;
+
     public function __construct(private Partie $partie)
     {
     }
@@ -373,6 +376,10 @@ class MoteurDeJeu
         }
         if ($this->participantActif()->id !== $tireur->id) {
             throw ValidationException::withMessages(['tir' => 'Ce n\'est pas ton tour.']);
+        }
+        // Chrono : un tir qui arrive après l'échéance est refusé (petite marge pour le trajet réseau)
+        if ($this->partie->fin_tour_at && now()->greaterThan($this->partie->fin_tour_at->copy()->addSeconds(self::MARGE_CHRONO))) {
+            throw ValidationException::withMessages(['tir' => 'Temps écoulé : ton tour est passé.']);
         }
         if (! Placement::dansLaGrille($x, $y, $taille)) {
             throw ValidationException::withMessages(['tir' => 'Case hors de la grille.']);
