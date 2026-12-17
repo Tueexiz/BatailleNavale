@@ -18,7 +18,7 @@ export const COULEURS = {
     valide: 0x3ee0c5,
     invalide: 0xff5a4e,
     navire: 0x8a9bb0,
-    navireAllie: 0x5b86b8, // navires des coéquipiers (mode équipe)
+    navireAllie: 0x3f6fb5, // navires des coéquipiers (mode équipe)
     caisse: 0xf5c24c,
     coule: 0x3a2328,
     rate: 0xdfe8f2,
@@ -229,7 +229,8 @@ export class Scene3D {
         // et toute la profondeur, selon l'angle de vue de la caméra.
         const angleVertical = THREE.MathUtils.degToRad(this.camera.fov);
         const angleHorizontal = 2 * Math.atan(Math.tan(angleVertical / 2) * this.camera.aspect);
-        const demiLargeur = this.taille + 3;
+        // (×1,1 : le bord de la grille le plus proche de la caméra paraît plus large, à cause de la perspective)
+        const demiLargeur = this.taille * 1.1 + 3;
         const demiProfondeur = this.taille * 0.6;
         const distance = 1.12 * Math.max(demiLargeur / Math.tan(angleHorizontal / 2), demiProfondeur / Math.tan(angleVertical / 2));
         this.camera.position.copy(this.directionCamera).multiplyScalar(distance);
