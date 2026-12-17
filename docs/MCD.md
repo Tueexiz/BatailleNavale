@@ -53,7 +53,8 @@ Légende (Merise) :
 2. Un exemplaire ne s'équipe que sur un type de bateau **compatible** : celui de l'arme, ou n'importe lequel si l'arme est universelle. C'est vérifié en PHP.
 3. **Grille d'équipe** : en mode équipe, chaque équipe partage une grande grille. C'est pour ça que TIR et CAISSE visent une `equipe_cible` et pas un joueur. En 1v1, une équipe = un joueur, donc le même modèle marche partout.
 4. **Courbe d'XP** : pas de table, c'est une formule : XP pour passer du niveau *n* à *n+1* = `100 × n^1,5` (arrondi).
-5. **Taille de grille** : 10×10 en 1v1, puis elle grandit avec le nombre de joueurs (formule dans le code, stockée dans `parties.taille_grille`).
+5. **Caisses** : on les pose sur la grille adverse et c'est le poseur (ou son équipe) qui les ramasse en tirant dessus, car on ne tire que sur la grille adverse. `recupere_par_id` reste null tant que la caisse n'est pas ramassée.
+6. **Taille de grille** : 10×10 en 1v1, puis elle grandit avec le nombre de joueurs (formule dans le code, stockée dans `parties.taille_grille`).
 
 ---
 
