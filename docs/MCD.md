@@ -20,7 +20,7 @@ Légende (Merise) :
 | **SERIE** | Bonus de série de tirs (scorestreak, catalogue) | nom, description, tirs_requis, effet, cible (soi / adversaire) |
 | **SALON** | Lobby d'avant-partie | code, taille_equipe (1 à 16), statut |
 | **PARTIE** | Un match | mode (ia / 1v1 / equipe), taille_grille, statut (placement / en_cours / terminee), numero_tour, equipe_gagnante |
-| **PARTICIPANT** | Un joueur **dans une partie** donnée (ou l'IA) | equipe (1 ou 2), est_ia, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee |
+| **PARTICIPANT** | Un joueur **dans une partie** donnée (ou l'IA) | equipe (1 ou 2), est_ia, placement_valide, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee, effets (JSON : tirs bonus, brouillage, cases révélées…) |
 | **NAVIRE** | Un bateau posé sur une grille pendant une partie | x, y, orientation (H/V), est_coule, compteur_recharge |
 | **CAISSE** | Caisse bonus posée sur la grille adverse | equipe_cible, x, y, gain_monnaie, gain_xp |
 | **TIR** | Un tir effectué | equipe_cible, x, y, resultat (rate / touche / coule / caisse), type_tir (normal / arme / serie), numero_tour |
@@ -54,7 +54,8 @@ Légende (Merise) :
 3. **Grille d'équipe** : en mode équipe, chaque équipe partage une grande grille. C'est pour ça que TIR et CAISSE visent une `equipe_cible` et pas un joueur. En 1v1, une équipe = un joueur, donc le même modèle marche partout.
 4. **Courbe d'XP** : pas de table, c'est une formule : XP pour passer du niveau *n* à *n+1* = `100 × n^1,5` (arrondi).
 5. **Caisses** : on les pose sur la grille adverse et c'est le poseur (ou son équipe) qui les ramasse en tirant dessus, car on ne tire que sur la grille adverse. `recupere_par_id` reste null tant que la caisse n'est pas ramassée.
-6. **Taille de grille** : 10×10 en 1v1, puis elle grandit avec le nombre de joueurs (formule dans le code, stockée dans `parties.taille_grille`).
+6. **effets (JSON)** : les effets temporaires d'une partie (tirs bonus, tours de brouillage, cases révélées). Ils changent souvent de forme et ne sont jamais recherchés en SQL, donc une colonne JSON suffit au lieu de créer une table par effet.
+7. **Taille de grille** : 10×10 en 1v1, puis elle grandit avec le nombre de joueurs (formule dans le code, stockée dans `parties.taille_grille`).
 
 ---
 
@@ -76,7 +77,7 @@ Règles de passage :
 - **salons** (<u>id</u>, code, #hote_id, taille_equipe, statut, created_at)
 - **membres_salon** (<u>#salon_id, #user_id</u>, equipe, est_pret) — *table de liaison n,n*
 - **parties** (<u>id</u>, #salon_id NULL, mode, taille_grille, statut, numero_tour, equipe_gagnante, debut_at, fin_at)
-- **participants** (<u>id</u>, #partie_id, #user_id NULL, equipe, est_ia, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee)
+- **participants** (<u>id</u>, #partie_id, #user_id NULL, equipe, est_ia, placement_valide, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee, effets JSON)
 - **navires** (<u>id</u>, #participant_id, #type_bateau_id, #exemplaire_arme_id NULL, x, y, orientation, est_coule, compteur_recharge)
 - **caisses** (<u>id</u>, #participant_id, #recupere_par_id NULL, equipe_cible, x, y, gain_monnaie, gain_xp)
 - **tirs** (<u>id</u>, #participant_id, #navire_touche_id NULL, #arme_id NULL, equipe_cible, x, y, resultat, type_tir, numero_tour, created_at)
