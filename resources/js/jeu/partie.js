@@ -15,22 +15,38 @@
  *  6. puis on recharge MON état avec GET /parties/{id}/etat.
  * Mon propre tir ne me revient pas par Reverb (le serveur l'envoie "aux autres"
  * grâce à l'en-tête X-Socket-ID) : pas de double animation.
+ *
+ * CHRONO (en ligne seulement) : le serveur envoie l'échéance du tour (finTourAt)
+ * et SON heure (maintenant). L'horloge du navigateur peut être fausse : on calcule
+ * le décalage une fois, puis le compte à rebours = finTourAt − (heure locale + décalage).
+ * À 0, on prévient le serveur (POST temps-ecoule) : c'est LUI qui vérifie et passe le tour.
+ *
+ * PRÉSENCE : toutes les 15 s, un « heartbeat » (POST presence) dit au serveur que
+ * je suis là. Le serveur répond qui est déconnecté et si je peux réclamer la victoire.
  */
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 /** « de Moussaillon », mais « d'Amiral » (élision devant une voyelle). */
 const de = (nom) => (/^[aeiouyhàâéèêîôû]/i.test(nom) ? `d'${nom}` : `de ${nom}`);
 
-export function partie({ etat, urlTir, urlEtat }) {
+export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, urlForfait }) {
     let scene = null; // hors de l'état Alpine (voir placement.js)
     let nomColonne = null;
     // File d'attente des tirs reçus : on les anime l'un après l'autre, jamais en même temps
     let file = Promise.resolve();
+    // Le joueur a-t-il bougé la souris ou tapé au clavier depuis le dernier heartbeat ?
+    let interaction = true;
+    // Heure du dernier appel « temps écoulé » (on ne réessaie pas plus d'une fois toutes les 3 s)
+    let dernierAppelTempsEcoule = 0;
 
     return {
         etat,
         journal: [],
         enCours: false,
         erreur: null,
+        decalage: 0, // horloge du serveur − horloge du navigateur (en ms)
+        maintenant: Date.now(), // mis à jour 4 fois par seconde (pour les comptes à rebours)
+        connectes: null, // participants qui ont la page ouverte (canal de présence) ; null = pas encore connu
+        forfaitEnCours: false,
 
         get monTour() {
             return this.etat.partie.monTour && !this.enCours;
@@ -51,10 +67,131 @@ export function partie({ etat, urlTir, urlEtat }) {
         /** Jauge de série : % jusqu'à la plus grande série (9). */
         get jaugeSerie() {
             const max = Math.max(...this.etat.series.map((s) => s.tirs_requis));
-            return Math.min(100, (this.etat.moi.serie / max) * 100);
+            return Math.min(100, ((this.etat.moi.serie ?? 0) / max) * 100); // null = brouillé
         },
         get precision() {
-            return this.etat.moi.tirs ? Math.round((this.etat.moi.touches / this.etat.moi.tirs) * 100) : 0;
+            if (this.etat.moi.touches === null) return '?'; // brouillé : le serveur ne dit rien
+            return (this.etat.moi.tirs ? Math.round((this.etat.moi.touches / this.etat.moi.tirs) * 100) : 0) + '%';
+        },
+
+        /* ---------------- Chrono ---------------- */
+
+        /** L'heure du SERVEUR, estimée à partir de l'horloge du navigateur. */
+        heureServeur() {
+            return this.maintenant + this.decalage;
+        },
+        get avecChrono() {
+            return this.etat.partie.statut === 'en_cours' && this.etat.partie.finTourAt !== null;
+        },
+        get secondesRestantes() {
+            if (!this.avecChrono) return null;
+            return Math.max(0, (this.etat.partie.finTourAt - this.heureServeur()) / 1000);
+        },
+        /** Largeur de la barre du chrono (100 % = tour complet). */
+        get pourcentageChrono() {
+            return Math.min(100, (this.secondesRestantes / this.etat.partie.dureeTour) * 100);
+        },
+        /** Chrono réduit par la série « Pression » ? */
+        get chronoReduit() {
+            return this.etat.partie.dureeTour < this.etat.reglages.dureeTourNormale;
+        },
+
+        /** Appelé 4 fois par seconde. À 0, on demande au serveur de passer le tour. */
+        tic() {
+            this.maintenant = Date.now();
+            if (this.avecChrono && this.secondesRestantes === 0 && Date.now() - dernierAppelTempsEcoule > 3000) {
+                dernierAppelTempsEcoule = Date.now();
+                file = file.then(() => this.signalerTempsEcoule());
+            }
+            // Le compte à rebours du forfait arrive à 0 : on redemande l'avis du serveur
+            if (this.adversaireDeconnecte && !this.etat.forfait.possible && this.secondesAvantForfait === 0 && Date.now() - this.dernierePresence > 3000) {
+                this.envoyerPresence();
+            }
+        },
+
+        /**
+         * Le chrono est à 0. Plusieurs navigateurs peuvent appeler en même temps :
+         * le serveur ne passe le tour qu'une fois (les autres reçoivent une erreur 422, qu'on ignore).
+         */
+        async signalerTempsEcoule() {
+            if (!this.avecChrono || this.secondesRestantes > 0) return; // entre-temps, le tour a changé
+            try {
+                const { data } = await window.axios.post(urlTempsEcoule, {}, { headers: this.entetesSocket() });
+                this.enCours = true;
+                await this.jouerEvenements(data.evenements);
+                this.recevoirEtat(data.etat);
+                if (data.fin) {
+                    await attendre(1800);
+                    window.location = data.fin;
+                }
+            } catch (e) {
+                // 422 : trop tôt pour le serveur, ou un autre joueur a été plus rapide (TourPasse arrive)
+            } finally {
+                this.enCours = false;
+            }
+        },
+
+        /* ---------------- Présence et forfait ---------------- */
+
+        /** Heartbeat : « je suis là » (+ ai-je vraiment fait quelque chose ?). */
+        async envoyerPresence() {
+            this.dernierePresence = Date.now();
+            try {
+                const { data } = await window.axios.post(urlPresence, { actif: interaction });
+                interaction = false;
+                this.decalage = data.maintenant - Date.now();
+                this.etat.forfait = data.forfait;
+                // On ne met à jour QUE la présence des participants (le reste vient de /etat)
+                data.participants.forEach((info) => Object.assign(this.etat.participants.find((p) => p.id === info.id) ?? {}, info));
+            } catch (e) {
+                // réseau coupé : on réessaiera au prochain battement
+            }
+        },
+        dernierePresence: 0,
+
+        /**
+         * Ce participant SEMBLE absent : le serveur le dit, OU sa page n'est plus ouverte
+         * (canal de présence), OU plus de heartbeat depuis 2 intervalles et demi.
+         * (Affichage seulement : pour le forfait, c'est le serveur qui décide.)
+         */
+        sembleAbsent(p) {
+            if (p.estIa) return false;
+            if (p.deconnecte) return true;
+            if (this.connectes && !this.connectes.includes(p.id)) return true;
+            const silence = this.heureServeur() - (p.derniereActivite ?? this.heureServeur());
+            return silence > 2.5 * this.etat.reglages.intervallePresence * 1000;
+        },
+        get adversaires() {
+            return this.etat.participants.filter((p) => p.equipe !== this.etat.moi.equipe);
+        },
+        /** Toute l'équipe adverse semble partie (et ce sont des humains : une IA ne part jamais). */
+        get adversaireDeconnecte() {
+            return this.enLigne && this.avecChrono && this.etat.forfait?.possibleA != null && this.adversaires.every((p) => this.sembleAbsent(p));
+        },
+        get secondesAvantForfait() {
+            return Math.max(0, Math.ceil((this.etat.forfait.possibleA - this.heureServeur()) / 1000));
+        },
+        get forfaitPret() {
+            return this.etat.forfait.possible || this.secondesAvantForfait === 0;
+        },
+        get texteDeconnexion() {
+            if (this.etat.partie.mode === 'equipe') return "L'équipe adverse est déconnectée";
+            return 'Adversaire déconnecté';
+        },
+
+        /** Le serveur vérifie que tous mes adversaires sont bien déconnectés, puis me donne la victoire. */
+        async reclamerForfait() {
+            this.forfaitEnCours = true;
+            this.erreur = null;
+            try {
+                const { data } = await window.axios.post(urlForfait);
+                window.location = data.url;
+            } catch (e) {
+                this.erreur = e.response?.data?.message ?? 'Erreur réseau, réessaie.';
+                this.envoyerPresence();
+            } finally {
+                this.forfaitEnCours = false;
+            }
         },
 
         async init() {
@@ -66,8 +203,42 @@ export function partie({ etat, urlTir, urlEtat }) {
             scene.onClic = (c) => this.tirer(c);
             this.dessiner();
             this.noter(this.monTour ? 'La bataille commence. À toi de tirer !' : `La bataille commence. ${this.texteTour}`, 'info');
+            this.decalage = this.etat.partie.maintenant - Date.now();
 
-            if (this.enLigne) this.ecouter();
+            if (this.enLigne) {
+                this.ecouter();
+                // Chrono : 4 rafraîchissements par seconde suffisent pour une barre fluide
+                setInterval(() => this.tic(), 250);
+                // Heartbeat tout de suite, puis toutes les 15 s
+                ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach((nom) =>
+                    window.addEventListener(nom, () => (interaction = true), { passive: true }),
+                );
+                this.envoyerPresence();
+                setInterval(() => this.envoyerPresence(), this.etat.reglages.intervallePresence * 1000);
+            }
+        },
+
+        /** Remplace l'état par celui du serveur (et recale l'horloge). */
+        recevoirEtat(nouvelEtat) {
+            const etaitBrouille = this.etat.moi.brouille;
+            this.etat = nouvelEtat;
+            this.decalage = nouvelEtat.partie.maintenant - Date.now();
+            if (etaitBrouille && !nouvelEtat.moi.brouille) {
+                this.noter('Brouillage terminé : les résultats de tes tirs sont révélés.', 'serie');
+            }
+            this.dessiner();
+        },
+
+        /** Un événement reçu par Reverb annonce la nouvelle échéance : on l'affiche tout de suite. */
+        nouvelleEcheance(e) {
+            if (e.finTourAt === undefined) return;
+            this.etat.partie.finTourAt = e.finTourAt;
+            this.decalage = e.maintenant - Date.now();
+        },
+
+        entetesSocket() {
+            // X-Socket-ID : identifie ma connexion Reverb, pour que le serveur ne me renvoie pas mon propre événement
+            return window.Echo?.socketId() ? { 'X-Socket-ID': window.Echo.socketId() } : {};
         },
 
         /** Abonnement au canal privé de la partie (seuls les participants y ont droit). */
@@ -75,11 +246,32 @@ export function partie({ etat, urlTir, urlEtat }) {
             window.Echo.private(`partie.${this.etat.partie.id}`)
                 // Une fois abonné, on recharge l'état : un tir a pu partir pendant le chargement de la page
                 .subscribed(() => (file = file.then(() => this.rechargerEtat())))
-                .listen('TirEffectue', (e) => (file = file.then(() => this.recevoirTir(e))))
+                .listen('TirEffectue', (e) => {
+                    this.nouvelleEcheance(e);
+                    file = file.then(() => this.recevoirTir(e));
+                })
+                // Un tour est passé (chrono écoulé) : même traitement qu'un tir reçu
+                .listen('TourPasse', (e) => {
+                    this.nouvelleEcheance(e);
+                    file = file.then(() => this.recevoirTir(e));
+                })
                 .listen('PartieTerminee', async (e) => {
-                    this.noter(`${e.par} a abandonné.`, 'info');
+                    this.noter(e.raison === 'forfait' ? `${e.par} a réclamé la victoire par forfait.` : `${e.par} a abandonné.`, 'info');
                     await attendre(1500);
                     window.location = e.url;
+                });
+
+            // Canal de PRÉSENCE : affichage instantané de « déconnecté / reconnecté ».
+            // On redemande alors l'avis du serveur (heartbeat), qui seul décide du forfait.
+            window.Echo.join(`partie.${this.etat.partie.id}`)
+                .here((membres) => (this.connectes = membres.map((m) => m.participantId)))
+                .joining((m) => {
+                    this.connectes = [...(this.connectes ?? []), m.participantId];
+                    this.envoyerPresence();
+                })
+                .leaving((m) => {
+                    this.connectes = (this.connectes ?? []).filter((id) => id !== m.participantId);
+                    this.envoyerPresence();
                 });
         },
 
@@ -100,8 +292,7 @@ export function partie({ etat, urlTir, urlEtat }) {
 
         async rechargerEtat() {
             const { data } = await window.axios.get(urlEtat);
-            this.etat = data;
-            this.dessiner();
+            this.recevoirEtat(data);
         },
 
         /** Coordonnées lisibles : (2, 4) → "C5". */
@@ -128,12 +319,9 @@ export function partie({ etat, urlTir, urlEtat }) {
             scene.surligner('ennemie', [], 0);
 
             try {
-                // X-Socket-ID : identifie ma connexion Reverb, pour que le serveur ne me renvoie pas mon propre tir
-                const entetes = window.Echo?.socketId() ? { 'X-Socket-ID': window.Echo.socketId() } : {};
-                const { data } = await window.axios.post(urlTir, { x: c.x, y: c.y }, { headers: entetes });
+                const { data } = await window.axios.post(urlTir, { x: c.x, y: c.y }, { headers: this.entetesSocket() });
                 await this.jouerEvenements(data.evenements);
-                this.etat = data.etat;
-                this.dessiner();
+                this.recevoirEtat(data.etat);
 
                 if (data.fin) {
                     await attendre(1800);
@@ -158,10 +346,13 @@ export function partie({ etat, urlTir, urlEtat }) {
                 const monCamp = ev.equipe === monEquipe; // moi ou un coéquipier
                 const grille = monCamp ? 'ennemie' : 'alliee'; // mon camp tire sur la grille ennemie
 
-                if (ev.type === 'tir') {
+                if (ev.type === 'tour_passe') {
+                    const qui = ev.tireur === this.etat.moi.nom ? "Tu n'as" : `${this.qui(ev)} n'a`;
+                    this.noter(`${qui} pas joué à temps : tour passé.`, 'danger');
+                } else if (ev.type === 'tir') {
                     if (!this.enLigne && !monCamp && equipePrecedente === monEquipe) await attendre(700); // l'IA "réfléchit"
                     scene.animerImpact(grille, ev.x, ev.y, ev.resultat);
-                    scene.ajouterMarqueur(grille, ev.x, ev.y, ev.resultat === 'caisse' ? 'caisse' : ev.resultat);
+                    scene.ajouterMarqueur(grille, ev.x, ev.y, ev.resultat);
                     this.noter(this.texteTir(ev), ev.resultat === 'rate' ? 'rate' : monCamp ? 'succes' : 'danger');
                     if (ev.caisse) this.noter(this.texteCaisse(ev), 'or');
                     await attendre(pause);
@@ -195,6 +386,7 @@ export function partie({ etat, urlTir, urlEtat }) {
                 touche: 'TOUCHÉ !',
                 coule: `COULÉ ! (${ev.navire?.nom ?? 'navire'})`,
                 caisse: 'sur une caisse !',
+                brouille: '??? (radar brouillé)',
             }[ev.resultat];
             return `${verbe} en ${this.coord(ev.x, ev.y)} : ${resultat}`;
         },

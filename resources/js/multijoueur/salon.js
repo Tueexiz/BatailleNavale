@@ -8,6 +8,7 @@
  *  - PartieLancee : l'hôte a lancé, tout le monde part vers le placement.
  *
  * Les boutons appellent le serveur en AJAX ; c'est lui qui décide et qui diffuse.
+ * Toutes les 15 s, un heartbeat (POST presence) prouve que je suis encore là.
  */
 export function salon({ etat, moiId, urls }) {
     return {
@@ -35,6 +36,17 @@ export function salon({ etat, moiId, urls }) {
                 .leaving((joueur) => (this.connectes = this.connectes.filter((id) => id !== joueur.id)))
                 .listen('SalonMisAJour', (e) => this.mettreAJour(e.salon))
                 .listen('PartieLancee', (e) => (window.location = e.url));
+
+            // Heartbeat du salon : je suis là. Au passage, le serveur retire les membres
+            // muets depuis plus de 60 s (onglet fermé) et renvoie le nouvel état.
+            setInterval(async () => {
+                try {
+                    const { data } = await window.axios.post(urls.presence);
+                    this.mettreAJour(data);
+                } catch (e) {
+                    // réseau coupé : on réessaiera
+                }
+            }, urls.intervallePresence * 1000);
         },
 
         membresDe(equipe) {

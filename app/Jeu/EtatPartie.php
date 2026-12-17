@@ -55,6 +55,7 @@ class EtatPartie
             ],
             // Réglages utiles au navigateur (heartbeat)
             'reglages' => [
+                'dureeTourNormale' => config('jeu.chrono.duree_tour'),
                 'intervallePresence' => config('jeu.deconnexion.intervalle_presence'),
                 'delaiInactivite' => config('jeu.deconnexion.delai_inactivite'),
             ],
