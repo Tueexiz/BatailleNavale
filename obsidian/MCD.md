@@ -22,6 +22,16 @@ Retour : [[00 - Accueil]]
 5. **equipe_cible** sur TIR et CAISSE : en équipe, chaque équipe a **une grande grille commune**. En 1v1, une équipe = un joueur, donc le même modèle marche partout.
 6. **Pas de table NIVEAU** : la courbe d'XP est une formule, `XP pour passer au niveau suivant = 100 × niveau^1,5`.
 
+## Attributs ajoutés pour le chrono et la déconnexion → [[Chrono et déconnexion]]
+| Entité (table) | Attribut | Type | Défaut | Rôle |
+|---|---|---|---|---|
+| PARTIE (`parties`) | `fin_tour_at` | DATETIME (timestamp), nullable | NULL | échéance du tour en cours (NULL = pas de chrono, ex. contre l'IA) |
+| PARTICIPANT (`participants`) | `tours_manques` | TINYINT non signé | 0 | tours laissés passer d'affilée (3 = déconnecté) |
+| PARTICIPANT (`participants`) | `derniere_activite_at` | DATETIME (timestamp), nullable | NULL | dernier heartbeat pendant la partie |
+| JOUEUR (`users`) | `derniere_activite_at` | DATETIME (timestamp), nullable | NULL | dernière activité sur le site (« en ligne », salon) |
+
+Migration : `database/migrations/2026_12_17_000001_ajouter_chrono_et_presence.php`. Le diagramme `docs/MCD.drawio` (autre branche) reste à compléter avec ces 4 attributs.
+
 ## Passage MCD → MLD
 - 1,1 ↔ 0,n → **clé étrangère** côté 1,1
 - 0,1 → clé étrangère **nullable**
