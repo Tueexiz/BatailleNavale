@@ -6,7 +6,7 @@
  */
 import { NB_CAISSES, casesDuNavire, placementValide } from './reglesPlacement';
 
-export function placement({ taille = 10, flotte, url }) {
+export function placement({ taille = 10, flotte, url, allies = { navires: [], caisses: [], joueurs: [] }, urlAllies = null, partieId = null }) {
     // La flotte vient du serveur (table types_bateaux) : { id, nom, taille }
     const FLOTTE = flotte;
 
@@ -21,6 +21,7 @@ export function placement({ taille = 10, flotte, url }) {
         orientation: 'H',
         navires: [], // bateaux posés : { nom, taille, x, y, orientation }
         caisses: [], // caisses posées : { x, y }
+        allies, // ce que mes coéquipiers ont déjà validé : { navires, caisses, joueurs }
         valide: false,
         envoi: false,
         erreur: null,
@@ -46,6 +47,12 @@ export function placement({ taille = 10, flotte, url }) {
             scene = new module3D.Scene3D(this.$refs.scene, taille);
             scene.onSurvol = (c) => this.survoler(c);
             scene.onClic = (c) => this.cliquer(c);
+            this.dessinerAllies();
+
+            // Partie en ligne : on écoute les validations des autres joueurs
+            if (partieId && urlAllies) {
+                window.Echo.private(`partie.${partieId}`).listen('PlacementValide', () => this.rechargerAllies());
+            }
 
             // Touche R pour tourner le bateau
             window.addEventListener('keydown', (e) => {
@@ -53,10 +60,30 @@ export function placement({ taille = 10, flotte, url }) {
             });
         },
 
+        /** Cases prises : mes navires + ceux de mes coéquipiers (grille commune en équipe). */
         casesOccupees() {
             return new Set(
-                this.navires.flatMap((n) => casesDuNavire(n.x, n.y, n.taille, n.orientation)).map(([x, y]) => `${x},${y}`),
+                [...this.navires, ...this.allies.navires]
+                    .flatMap((n) => casesDuNavire(n.x, n.y, n.taille, n.orientation))
+                    .map(([x, y]) => `${x},${y}`),
             );
+        },
+
+        /** Navires (couleur bleutée) et caisses de mes coéquipiers. */
+        dessinerAllies() {
+            this.allies.navires.forEach((n) => scene.ajouterNavire('alliee', n.x, n.y, n.taille, n.orientation, false, true));
+            this.allies.caisses.forEach((k) => scene.ajouterCaisse('ennemie', k.x, k.y));
+        },
+
+        /** Un coéquipier vient de valider : on recharge et on redessine tout. */
+        async rechargerAllies() {
+            const { data } = await window.axios.get(urlAllies);
+            this.allies = data;
+            scene.viderGrille('alliee');
+            scene.viderGrille('ennemie');
+            this.dessinerAllies();
+            this.navires.forEach((n) => scene.ajouterNavire('alliee', n.x, n.y, n.taille, n.orientation));
+            this.caisses.forEach((k) => scene.ajouterCaisse('ennemie', k.x, k.y));
         },
 
         survoler(c) {
@@ -92,14 +119,14 @@ export function placement({ taille = 10, flotte, url }) {
         },
 
         caisseLibre(c) {
-            return !this.caisses.some((k) => k.x === c.x && k.y === c.y);
+            return ![...this.caisses, ...this.allies.caisses].some((k) => k.x === c.x && k.y === c.y);
         },
 
         tourner() {
             this.orientation = this.orientation === 'H' ? 'V' : 'H';
         },
 
-        /** Placement aléatoire de la flotte (pratique pour tester, et pour l'IA plus tard). */
+        /** Placement aléatoire : la flotte, puis les caisses (en évitant les coéquipiers). */
         aleatoire() {
             this.recommencer();
             for (const navire of FLOTTE) {
@@ -116,6 +143,13 @@ export function placement({ taille = 10, flotte, url }) {
                     }
                 }
             }
+            while (this.caisses.length < NB_CAISSES) {
+                const c = { x: Math.floor(Math.random() * taille), y: Math.floor(Math.random() * taille) };
+                if (this.caisseLibre(c)) {
+                    this.caisses.push(c);
+                    scene.ajouterCaisse('ennemie', c.x, c.y);
+                }
+            }
         },
 
         recommencer() {
@@ -124,6 +158,7 @@ export function placement({ taille = 10, flotte, url }) {
             this.valide = false;
             scene.viderGrille('alliee');
             scene.viderGrille('ennemie');
+            this.dessinerAllies();
         },
 
         /** Envoie le placement au serveur, qui revérifie tout puis lance la partie. */

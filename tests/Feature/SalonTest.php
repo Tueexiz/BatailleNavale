@@ -26,8 +26,8 @@ class SalonTest extends TestCase
     {
         parent::setUp();
         $this->seed(CatalogueSeeder::class);
-        $this->hote = User::factory()->create(['pseudo' => 'Amiral']);
-        $this->invite = User::factory()->create(['pseudo' => 'Moussaillon']);
+        $this->hote = User::factory()->create(['pseudo' => 'Amiral', 'niveau' => 1, 'xp' => 0]);
+        $this->invite = User::factory()->create(['pseudo' => 'Moussaillon', 'niveau' => 1, 'xp' => 0]);
         // On intercepte les diffusions Reverb pour pouvoir les vérifier
         Event::fake([SalonMisAJour::class, PartieLancee::class, InvitationSalon::class]);
     }
