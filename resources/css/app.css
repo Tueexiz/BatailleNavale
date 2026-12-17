@@ -19,3 +19,8 @@ body {
         repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 40px),
         #07111f;
 }
+
+/* Évite que les blocs Alpine (x-show + x-cloak) clignotent avant le chargement du JS */
+[x-cloak] {
+    display: none !important;
+}

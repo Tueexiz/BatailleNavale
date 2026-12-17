@@ -42,3 +42,14 @@ Retour : [[00 - Accueil]]
 1. Boutique (04) et inventaire / équipement (05)
 2. 1v1 en ligne avec Reverb (`TirEffectue`)
 3. Salon et amis
+
+### Boutique, inventaire et amis (2026-12-17)
+- Boutique (04) : catalogue en cartes, états verrouillée / trop chère / achetable, filtres Alpine, achat en transaction avec `lockForUpdate` → [[Boutique, inventaire et amis]]
+- Profil (05) en 3 onglets : statistiques et historique, inventaire (équiper / déséquiper), amis (demande, acceptation, refus, annulation, retrait)
+- Règles vérifiées côté serveur : niveau, monnaie, bateau compatible, exemplaire appartenant au joueur ; une demande croisée est acceptée directement
+- Navigation : liens Boutique et Profil ; « Paramètres du compte » garde la page Breeze
+- 62 tests OK (19 nouveaux)
+
+**Prochaines étapes**
+1. 1v1 en ligne avec Reverb (`TirEffectue`), salon (06)
+2. Présence des amis en temps réel
