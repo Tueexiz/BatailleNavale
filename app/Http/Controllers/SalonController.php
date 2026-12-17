@@ -79,6 +79,7 @@ class SalonController extends Controller
         if ($salon->statut === 'ouvert') {
             Salon::changerPresence([$request->user()->id], 'en_salon');
         }
+        $this->retirerLesInactifs($salon);
 
         return view('salons.show', ['salon' => $salon, 'etat' => $salon->etat()]);
     }
@@ -87,6 +88,20 @@ class SalonController extends Controller
     public function etat(Request $request, Salon $salon): JsonResponse
     {
         $this->verifierMembre($request, $salon);
+        $this->retirerLesInactifs($salon);
+
+        return response()->json($salon->etat());
+    }
+
+    /**
+     * POST /salons/{salon}/presence (JSON) : heartbeat de la page du salon, toutes les 15 s.
+     * Je donne signe de vie, et au passage les membres partis sans prévenir sont retirés.
+     */
+    public function presence(Request $request, Salon $salon): JsonResponse
+    {
+        $this->verifierMembre($request, $salon);
+        $request->user()->noterActivite(forcer: true);
+        $this->retirerLesInactifs($salon);
 
         return response()->json($salon->etat());
     }
@@ -180,6 +195,14 @@ class SalonController extends Controller
         SalonMisAJour::diffuser($salon);
 
         return response()->json($salon->etat());
+    }
+
+    /** Membres sans signe de vie depuis plus de 60 s : retirés, et tout le monde est prévenu. */
+    private function retirerLesInactifs(Salon $salon): void
+    {
+        if ($salon->retirerLesInactifs()) {
+            SalonMisAJour::diffuser($salon);
+        }
     }
 
     private function verifierMembre(Request $request, Salon $salon): void

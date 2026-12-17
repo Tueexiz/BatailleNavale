@@ -12,7 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
+        // Statut « en ligne » : note l'activité du joueur connecté (au plus 1 écriture par minute)
+        $middleware->web(append: [\App\Http\Middleware\NoterActivite::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //
