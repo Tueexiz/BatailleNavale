@@ -1,11 +1,15 @@
 /**
  * Page "Placement des bateaux & caisses" (maquette 07).
  * Fait le lien entre l'interface Alpine.js (boutons, liste des bateaux)
- * et la scène 3D. C'est un composant Alpine : x-data="placement(10)".
+ * et la scène 3D. C'est un composant Alpine :
+ *   x-data="placement({ taille: 10, flotte: [...], url: '/parties/1/placement' })"
  */
-import { FLOTTE, NB_CAISSES, casesDuNavire, placementValide } from './reglesPlacement';
+import { NB_CAISSES, casesDuNavire, placementValide } from './reglesPlacement';
 
-export function placement(taille = 10) {
+export function placement({ taille = 10, flotte, url }) {
+    // La flotte vient du serveur (table types_bateaux) : { id, nom, taille }
+    const FLOTTE = flotte;
+
     // La scène 3D est gardée HORS de l'état Alpine : Alpine rendrait réactifs
     // tous les objets Three.js, ce qui est lent et inutile.
     let scene = null;
@@ -18,6 +22,8 @@ export function placement(taille = 10) {
         navires: [], // bateaux posés : { nom, taille, x, y, orientation }
         caisses: [], // caisses posées : { x, y }
         valide: false,
+        envoi: false,
+        erreur: null,
 
         /** Index du prochain bateau à poser (null quand tout est posé). */
         get indexNavire() {
@@ -120,12 +126,24 @@ export function placement(taille = 10) {
             scene.viderGrille('ennemie');
         },
 
-        valider() {
-            if (this.etape !== 'termine') return;
-            this.valide = true;
-            // Étape suivante du projet : envoyer { navires, caisses } au serveur Laravel
-            // (POST /parties/{id}/placement) qui revérifie tout puis lance la partie.
-            console.log('Placement validé', { navires: this.navires, caisses: this.caisses });
+        /** Envoie le placement au serveur, qui revérifie tout puis lance la partie. */
+        async valider() {
+            if (this.etape !== 'termine' || this.envoi) return;
+            this.envoi = true;
+            this.erreur = null;
+
+            try {
+                const { data } = await window.axios.post(url, {
+                    navires: this.navires.map((n) => ({ type_bateau_id: n.id, x: n.x, y: n.y, orientation: n.orientation })),
+                    caisses: this.caisses,
+                });
+                this.valide = true;
+                window.location = data.redirection; // vers l'écran de bataille
+            } catch (e) {
+                // 422 = le serveur a refusé le placement : on affiche son message
+                this.erreur = e.response?.data?.message ?? 'Erreur réseau, réessaie.';
+                this.envoi = false;
+            }
         },
     };
 }

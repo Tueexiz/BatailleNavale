@@ -2,16 +2,9 @@
  * Règles de placement : du JavaScript "pur", sans aucune 3D.
  * On peut donc les tester et les expliquer indépendamment de l'affichage.
  * (Le serveur Laravel refera ces mêmes vérifications : on ne fait jamais
- * confiance au navigateur.)
+ * confiance au navigateur : voir app/Jeu/Placement.php.)
+ * La liste des navires vient du serveur (table types_bateaux).
  */
-
-export const FLOTTE = [
-    { nom: 'Porte-avions', taille: 5 },
-    { nom: 'Cuirassé', taille: 4 },
-    { nom: 'Croiseur', taille: 3 },
-    { nom: 'Sous-marin', taille: 3 },
-    { nom: 'Torpilleur', taille: 2 },
-];
 
 export const NB_CAISSES = 3;
 

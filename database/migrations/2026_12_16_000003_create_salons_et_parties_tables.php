@@ -55,6 +55,8 @@ return new class extends Migration
             $table->unsignedInteger('nb_touches')->default(0);
             $table->unsignedInteger('xp_gagne')->default(0);
             $table->unsignedInteger('monnaie_gagnee')->default(0);
+            // Effets en cours pendant la partie : tirs bonus, brouillage, cases révélées...
+            $table->json('effets')->nullable();
             $table->timestamps();
         });
     }

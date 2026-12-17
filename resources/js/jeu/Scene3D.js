@@ -19,7 +19,12 @@ export const COULEURS = {
     invalide: 0xff5a4e,
     navire: 0x8a9bb0,
     caisse: 0xf5c24c,
+    coule: 0x3a2328,
+    rate: 0xdfe8f2,
+    touche: 0xff5a4e,
 };
+
+export const LETTRES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /** Une grille de N×N cases. C'est un THREE.Group : on la déplace d'un bloc. */
 class Grille3D extends THREE.Group {
@@ -63,15 +68,18 @@ export class Scene3D {
         this.conteneur = conteneur;
         this.taille = taille;
         this.objets = { alliee: [], ennemie: [] }; // bateaux / caisses posés, pour pouvoir les retirer
+        this.marqueurs = { alliee: [], ennemie: [] }; // pions de tir (raté, touché...)
+        this.animations = []; // impacts en cours d'animation
 
         // 1. La scène
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x07111f);
         this.scene.fog = new THREE.Fog(0x07111f, 25, 60);
 
-        // 2. La caméra : 45° d'angle de vue, placée en hauteur, qui regarde le centre
+        // 2. La caméra : 45° d'angle de vue, en hauteur et en biais, qui regarde le centre.
+        //    Sa distance est calculée dans #redimensionner() pour que les 2 grilles tiennent à l'écran.
         this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
-        this.camera.position.set(0, taille * 1.7, taille * 1.6);
+        this.directionCamera = new THREE.Vector3(0, 1, 0.85).normalize();
 
         // 3. Le renderer
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -109,6 +117,8 @@ export class Scene3D {
         this.grilles.alliee.position.set(-ecart - taille / 2 + 0.5, 0, -taille / 2 + 0.5);
         this.grilles.ennemie.position.set(ecart - taille / 2 + 0.5, 0, -taille / 2 + 0.5);
         this.scene.add(this.grilles.alliee, this.grilles.ennemie);
+        this.#ajouterCoordonnees(this.grilles.alliee);
+        this.#ajouterCoordonnees(this.grilles.ennemie);
 
         this.#installerSouris();
         this.#redimensionner();
@@ -152,11 +162,32 @@ export class Scene3D {
         });
     }
 
+    /** Lettres (colonnes) et chiffres (lignes) autour d'une grille, comme au vrai jeu. */
+    #ajouterCoordonnees(grille) {
+        for (let i = 0; i < this.taille; i++) {
+            const lettre = creerTexte(LETTRES[i]);
+            lettre.position.set(i, 0.1, -1);
+            const chiffre = creerTexte(String(i + 1));
+            chiffre.position.set(-1, 0.1, i);
+            grille.add(lettre, chiffre);
+        }
+    }
+
     #redimensionner() {
         const { clientWidth: largeur, clientHeight: hauteur } = this.conteneur;
         this.camera.aspect = largeur / hauteur;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(largeur, hauteur);
+
+        // Recul nécessaire pour voir toute la largeur (2 grilles + écart + coordonnées)
+        // et toute la profondeur, selon l'angle de vue de la caméra.
+        const angleVertical = THREE.MathUtils.degToRad(this.camera.fov);
+        const angleHorizontal = 2 * Math.atan(Math.tan(angleVertical / 2) * this.camera.aspect);
+        const demiLargeur = this.taille + 3;
+        const demiProfondeur = this.taille * 0.6;
+        const distance = 1.12 * Math.max(demiLargeur / Math.tan(angleHorizontal / 2), demiProfondeur / Math.tan(angleVertical / 2));
+        this.camera.position.copy(this.directionCamera).multiplyScalar(distance);
+        this.controles.maxDistance = distance * 1.5;
     }
 
     #animer(temps) {
@@ -164,8 +195,20 @@ export class Scene3D {
         const t = this.horloge.getElapsed(); // secondes écoulées depuis le début
         // Petit effet de houle : les bateaux montent et descendent doucement
         for (const objet of [...this.objets.alliee, ...this.objets.ennemie]) {
-            objet.position.y = 0.25 + Math.sin(t * 1.5 + objet.position.x) * 0.04;
+            if (objet.userData.flotte) objet.position.y = 0.25 + Math.sin(t * 1.5 + objet.position.x) * 0.04;
         }
+
+        // Impacts : une sphère qui grossit et s'efface en 0,7 s
+        this.animations = this.animations.filter((anim) => {
+            const avancement = (t - anim.debut) / 0.7;
+            if (avancement >= 1) {
+                anim.grille.remove(anim.mesh);
+                return false;
+            }
+            anim.mesh.scale.setScalar(0.3 + avancement * 1.6);
+            anim.mesh.material.opacity = 1 - avancement;
+            return true;
+        });
         this.controles.update();
         this.renderer.render(this.scene, this.camera);
     }
@@ -173,9 +216,13 @@ export class Scene3D {
     /* ------------------------- Objets du jeu ------------------------- */
 
     /** Ajoute un bateau de `taille` cases, à partir de la case (x, y). */
-    ajouterNavire(nomGrille, x, y, taille, orientation) {
+    ajouterNavire(nomGrille, x, y, taille, orientation, coule = false) {
         const navire = new THREE.Group();
-        const materiau = new THREE.MeshStandardMaterial({ color: COULEURS.navire, metalness: 0.6, roughness: 0.4 });
+        const materiau = new THREE.MeshStandardMaterial({
+            color: coule ? COULEURS.coule : COULEURS.navire,
+            metalness: 0.6,
+            roughness: 0.4,
+        });
 
         const coque = new THREE.Mesh(new THREE.BoxGeometry(taille - 0.2, 0.35, 0.6), materiau);
         const pont = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.6, taille * 0.35), 0.35, 0.35), materiau);
@@ -191,6 +238,14 @@ export class Scene3D {
             navire.position.set(x, 0.25, y + milieu);
         }
 
+        if (coule) {
+            // Un navire coulé s'enfonce et penche
+            navire.position.y = 0.05;
+            navire.rotation.z = 0.15;
+        } else {
+            navire.userData.flotte = true; // seuls les navires à flot bougent avec la houle
+        }
+
         this.grilles[nomGrille].add(navire);
         this.objets[nomGrille].push(navire);
         return navire;
@@ -204,15 +259,62 @@ export class Scene3D {
         );
         caisse.position.set(x, 0.25, y);
         caisse.rotation.y = Math.PI / 4;
+        caisse.userData.flotte = true; // elle flotte aussi
         this.grilles[nomGrille].add(caisse);
         this.objets[nomGrille].push(caisse);
         return caisse;
     }
 
-    /** Supprime tous les objets posés sur une grille. */
+    /** Supprime tous les objets posés sur une grille (navires, caisses, marqueurs). */
     viderGrille(nomGrille) {
-        this.objets[nomGrille].forEach((o) => this.grilles[nomGrille].remove(o));
+        [...this.objets[nomGrille], ...this.marqueurs[nomGrille]].forEach((o) => this.grilles[nomGrille].remove(o));
         this.objets[nomGrille] = [];
+        this.marqueurs[nomGrille] = [];
+    }
+
+    /**
+     * Pion posé sur une case après un tir.
+     *  - rate   : petit pion blanc
+     *  - touche / coule : boule rouge lumineuse, posée au-dessus du navire
+     *  - caisse : pion doré
+     *  - revele_occupe / revele_vide : case colorée par un sonar ou des éclaireurs
+     */
+    ajouterMarqueur(nomGrille, x, y, type) {
+        let mesh;
+        if (type === 'revele_occupe' || type === 'revele_vide') {
+            mesh = new THREE.Mesh(
+                new THREE.RingGeometry(0.25, 0.42, 24),
+                new THREE.MeshBasicMaterial({ color: type === 'revele_occupe' ? COULEURS.touche : COULEURS.valide, side: THREE.DoubleSide }),
+            );
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.position.set(x, 0.08, y);
+        } else if (type === 'touche' || type === 'coule') {
+            mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.2, 16, 12),
+                new THREE.MeshStandardMaterial({ color: COULEURS.touche, emissive: 0x991a12 }),
+            );
+            mesh.position.set(x, 0.7, y);
+        } else {
+            mesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.12, 0.12, 0.35, 12),
+                new THREE.MeshStandardMaterial({ color: type === 'caisse' ? COULEURS.caisse : COULEURS.rate }),
+            );
+            mesh.position.set(x, 0.25, y);
+        }
+        this.grilles[nomGrille].add(mesh);
+        this.marqueurs[nomGrille].push(mesh);
+    }
+
+    /** Animation d'impact (explosion ou gerbe d'eau). */
+    animerImpact(nomGrille, x, y, resultat) {
+        const couleur = resultat === 'rate' ? COULEURS.rate : resultat === 'caisse' ? COULEURS.caisse : 0xff8a3d;
+        const mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.5, 16, 12),
+            new THREE.MeshBasicMaterial({ color: couleur, transparent: true }),
+        );
+        mesh.position.set(x, 0.4, y);
+        this.grilles[nomGrille].add(mesh);
+        this.animations.push({ mesh, grille: this.grilles[nomGrille], debut: this.horloge.getElapsed() });
     }
 
     /** Colore une liste de cases (aperçu du placement). */
@@ -221,4 +323,20 @@ export class Scene3D {
         this.grilles.ennemie.reinitialiserCouleurs();
         cases.forEach(([x, y]) => this.grilles[nomGrille].colorer(x, y, couleur));
     }
+}
+
+/** Crée un petit texte 2D toujours tourné vers la caméra (un Sprite avec une texture dessinée dans un canvas). */
+function creerTexte(texte) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#7f9ab8';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(texte, 32, 34);
+
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
+    sprite.scale.setScalar(0.6);
+    return sprite;
 }
