@@ -18,7 +18,7 @@
                           x-text="texteTour"></span>
                 </div>
                 <div class="text-sm text-slate-400 flex items-center">
-                    Tour <span class="text-slate-100 font-titre" x-text="etat.partie.tour"></span>
+                    Tour <span class="ms-1 text-slate-100 font-titre" x-text="etat.partie.tour"></span>
                     <template x-if="etat.moi.tirsBonus > 0">
                         <span class="ms-3 text-or">+<span x-text="etat.moi.tirsBonus"></span> tir(s) bonus</span>
                     </template>
