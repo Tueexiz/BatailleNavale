@@ -3,6 +3,7 @@
 namespace App\Jeu;
 
 use App\Models\Caisse;
+use App\Models\Navire;
 use App\Models\Participant;
 use App\Models\Serie;
 use App\Models\Tir;
@@ -24,16 +25,32 @@ class EtatPartie
             ->where('equipe_cible', $equipeCible)->orderBy('id')->get(['x', 'y', 'resultat'])->toArray();
 
         $prochaineArme = $moteur->armePrete($moi);
+        $actif = $partie->statut === 'en_cours' ? $moteur->participantActif() : null;
+        $participants = $partie->participants()->with('user')->orderBy('ordre_tour')->get();
 
         return [
             'partie' => [
                 'id' => $partie->id,
                 'statut' => $partie->statut,
                 'taille' => $partie->taille_grille,
+                'mode' => $partie->mode, // ia | joueur | equipe
                 'tour' => $partie->numero_tour,
-                'monTour' => $partie->statut === 'en_cours' && $moteur->participantActif()->id === $moi->id,
+                'monTour' => $actif?->id === $moi->id,
+                // Qui doit tirer (pour afficher « Tour de Moussaillon »)
+                'joueurActif' => $actif ? ['id' => $actif->id, 'nom' => MoteurDeJeu::nomDe($actif), 'equipe' => $actif->equipe] : null,
             ],
+            // Tous les participants dans l'ordre des tours (infos publiques uniquement)
+            'participants' => $participants->map(fn ($p) => [
+                'id' => $p->id,
+                'nom' => MoteurDeJeu::nomDe($p),
+                'equipe' => $p->equipe,
+                'estIa' => $p->est_ia,
+                'placementValide' => $p->placement_valide,
+                'flotteCoulee' => $p->placement_valide && $p->navires()->where('est_coule', false)->doesntExist(),
+            ])->all(),
             'moi' => [
+                'id' => $moi->id,
+                'nom' => MoteurDeJeu::nomDe($moi),
                 'equipe' => $moi->equipe,
                 'serie' => $moi->serie_en_cours,
                 'meilleureSerie' => $moi->meilleure_serie,
@@ -53,6 +70,11 @@ class EtatPartie
                         'compteur' => $n->compteur_recharge,
                     ] : null,
                 ])->all(),
+            // En équipe : les navires de mes coéquipiers (même grille commune, même camp : je peux les voir)
+            'flotteAlliee' => Navire::with('typeBateau')
+                ->whereHas('participant', fn ($q) => $q->where('partie_id', $partie->id)->where('equipe', $moi->equipe)->where('id', '!=', $moi->id))
+                ->orderBy('id')->get()
+                ->map(fn ($n) => MoteurDeJeu::decrireNavire($n) + ['coule' => $n->est_coule])->all(),
             'grilleAlliee' => [
                 'tirs' => $tirsSur($moi->equipe),
             ],
@@ -61,8 +83,8 @@ class EtatPartie
                 // Seuls les navires ennemis COULÉS sont révélés
                 'naviresCoules' => $moteur->navires($adverse)->where('est_coule', true)
                     ->map(fn ($n) => MoteurDeJeu::decrireNavire($n))->values()->all(),
-                // Mes caisses (je sais où je les ai posées)
-                'caisses' => Caisse::where('participant_id', $moi->id)->get()
+                // Les caisses de mon équipe (en équipe, n'importe quel coéquipier peut les ramasser)
+                'caisses' => Caisse::whereHas('poseur', fn ($q) => $q->where('partie_id', $partie->id)->where('equipe', $moi->equipe))->get()
                     ->map(fn ($c) => ['x' => $c->x, 'y' => $c->y, 'recuperee' => $c->recupere_par_id !== null])->all(),
                 'revelees' => array_values($moi->effet('revelees', [])),
             ],

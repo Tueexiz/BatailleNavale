@@ -11,6 +11,7 @@
                 <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
                     <x-nav-link :href="route('accueil')" :active="request()->routeIs('accueil')">Accueil</x-nav-link>
                     <x-nav-link :href="route('regles')" :active="request()->routeIs('regles')">Règles</x-nav-link>
+                    <x-nav-link :href="route('salons.index')" :active="request()->routeIs('salons.*')">Multijoueur</x-nav-link>
                     <x-nav-link :href="route('profile.edit')" :active="request()->routeIs('profile.*')">Profil</x-nav-link>
                 </div>
             </div>
@@ -58,6 +59,7 @@
         <div class="pt-2 pb-3 space-y-1">
             <x-responsive-nav-link :href="route('accueil')" :active="request()->routeIs('accueil')">Accueil</x-responsive-nav-link>
             <x-responsive-nav-link :href="route('regles')" :active="request()->routeIs('regles')">Règles</x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('salons.index')" :active="request()->routeIs('salons.*')">Multijoueur</x-responsive-nav-link>
             <x-responsive-nav-link :href="route('profile.edit')" :active="request()->routeIs('profile.*')">Profil</x-responsive-nav-link>
         </div>
         <div class="py-3 px-4 border-t border-acier/60 flex justify-between items-center">
