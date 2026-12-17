@@ -15,7 +15,7 @@ class Participant extends Model
 
     protected function casts(): array
     {
-        return ['est_ia' => 'boolean', 'placement_valide' => 'boolean'];
+        return ['est_ia' => 'boolean', 'placement_valide' => 'boolean', 'effets' => 'array'];
     }
 
     public function partie(): BelongsTo
@@ -51,6 +51,20 @@ class Participant extends Model
     public function tirs(): HasMany
     {
         return $this->hasMany(Tir::class);
+    }
+
+    /** Lit un effet en cours (ex. 'tirs_bonus'), avec une valeur par défaut. */
+    public function effet(string $cle, mixed $defaut = 0): mixed
+    {
+        return $this->effets[$cle] ?? $defaut;
+    }
+
+    /** Modifie un effet (penser à save() ensuite). */
+    public function definirEffet(string $cle, mixed $valeur): void
+    {
+        $effets = $this->effets ?? [];
+        $effets[$cle] = $valeur;
+        $this->effets = $effets;
     }
 
     /** DECLENCHER */

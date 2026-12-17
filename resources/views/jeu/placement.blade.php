@@ -2,7 +2,11 @@
 <x-app-layout>
     <x-slot name="titre">Placement</x-slot>
 
-    <div x-data="placement(10)" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 lg:grid-cols-[1fr_300px]">
+    <div x-data="placement(@js([
+        'taille' => $partie->taille_grille,
+        'flotte' => $flotte,
+        'url' => route('parties.placement.valider', $partie),
+    ]))" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 lg:grid-cols-[1fr_300px]">
 
         {{-- Scène 3D --}}
         <div class="panneau relative overflow-hidden">
@@ -50,14 +54,12 @@
 
             <div class="flex gap-2">
                 <x-secondary-button class="justify-center" @click="recommencer()">Recommencer</x-secondary-button>
-                <x-primary-button type="button" class="flex-1" @click="valider()" x-bind:disabled="etape !== 'termine' || valide">
-                    <span x-text="valide ? 'Validé ✓' : 'Valider'"></span>
+                <x-primary-button type="button" class="flex-1" @click="valider()" x-bind:disabled="etape !== 'termine' || envoi">
+                    <span x-text="envoi ? 'Envoi…' : 'Au combat !'"></span>
                 </x-primary-button>
             </div>
 
-            <p x-show="valide" class="text-sm text-slate-400">
-                Placement validé. Le lancement de la partie contre l'IA sera branché à l'étape suivante.
-            </p>
+            <p x-show="erreur" x-text="erreur" class="text-sm text-alerte"></p>
         </aside>
     </div>
 </x-app-layout>
