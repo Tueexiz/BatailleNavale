@@ -62,7 +62,8 @@ trait OutilsMultijoueur
     {
         return $this->actingAs($joueur)->postJson("/parties/{$partie->id}/placement", [
             'navires' => $this->flotteEnLignes($x),
-            'caisses' => $caisses ?? [['x' => 0, 'y' => 9], ['x' => 1, 'y' => 9], ['x' => 2, 'y' => 9]],
+            // Par défaut, 3 caisses sur la ligne 9 de la grille adverse, sous la flotte
+            'caisses' => $caisses ?? [['x' => $x, 'y' => 9], ['x' => $x + 1, 'y' => 9], ['x' => $x + 2, 'y' => 9]],
         ]);
     }
 
