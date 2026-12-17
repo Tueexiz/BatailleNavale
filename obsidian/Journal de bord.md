@@ -27,3 +27,18 @@ Retour : [[00 - Accueil]]
 ## 2026-12-17
 - **Décision** : les caisses posées sur la grille adverse sont ramassées par celui qui les a posées (seul à tirer sur cette grille) → [[Règle des caisses]]
 - Page Règles et écran de placement mis à jour
+
+### Partie contre l'IA (2026-12-17)
+- Moteur de jeu côté serveur (`app/Jeu/`) → [[Moteur de jeu et IA]]
+- IA « chasse / cible » ; elle a battu mon script de test qui tirait dans l'ordre (17 touches, 5 navires coulés)
+- Bataille 3D (maquette 08) : marqueurs, impacts, coordonnées, jauge de série, compteurs d'armes, journal
+- Victoire (09) et défaite (10) avec bilan, butin, caisses et progression de niveau
+- Compte test `Amiral` : 3 armes équipées (Salve en croix, Sonar, Bordée) pour voir les armes en action
+- Corrigé : précision à 106 % (une arme touche plusieurs cases) → chaque case visée compte comme un tir
+- Corrigé : cadrage de la caméra calculé automatiquement selon la taille de l'écran
+- 43 tests OK
+
+**Prochaines étapes**
+1. Boutique (04) et inventaire / équipement (05)
+2. 1v1 en ligne avec Reverb (`TirEffectue`)
+3. Salon et amis
