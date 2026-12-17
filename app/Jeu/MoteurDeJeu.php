@@ -182,9 +182,14 @@ class MoteurDeJeu
             // Quand tout le monde a validé, la partie commence
             if ($this->partie->participants()->where('placement_valide', false)->doesntExist()) {
                 $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now()]);
+                // Point de départ du « signe de vie » : le placement a pu durer plus d'une minute
+                $this->partie->participants()->where('est_ia', false)->update(['derniere_activite_at' => now()]);
 
                 // Rare : si c'est une IA qui ouvre le feu, elle joue tout de suite
-                return $this->faireJouerLesIA();
+                $evenements = $this->faireJouerLesIA();
+                $this->debutDeTour(); // chrono du premier tour
+
+                return $evenements;
             }
 
             return [];
@@ -251,8 +256,95 @@ class MoteurDeJeu
             $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
 
             $evenements = $this->tirer($joueur, $x, $y);
+            $joueur->signeDeVie(); // il a tiré : il est bien là
 
-            return array_merge($evenements, $this->faireJouerLesIA());
+            $evenements = array_merge($evenements, $this->faireJouerLesIA());
+            $this->debutDeTour(); // nouveau tour (ou tir bonus) : on relance le chrono
+
+            return $evenements;
+        });
+    }
+
+    /* =====================================================================
+     * 2 bis. CHRONO DE TOUR (cf. obsidian/Chrono et déconnexion.md)
+     * ===================================================================== */
+
+    /**
+     * Le serveur est la SEULE horloge qui compte : il enregistre l'échéance du tour
+     * (parties.fin_tour_at). Le navigateur ne fait qu'afficher le compte à rebours.
+     *
+     * Appelé après CHAQUE changement de joueur actif : premier tour, tir normal,
+     * tir bonus, tour passé. À ce moment, le joueur actif est forcément un humain
+     * (les IA ont déjà joué dans la même requête).
+     */
+    private function debutDeTour(): void
+    {
+        // Contre l'IA (ou partie finie) : pas de chrono, personne n'attend après nous
+        if ($this->partie->mode === 'ia' || $this->partie->statut !== 'en_cours') {
+            $this->partie->update(['fin_tour_at' => null]);
+
+            return;
+        }
+
+        $actif = $this->participantActif();
+
+        // Série « Pression » subie : chrono réduit pendant quelques tours
+        $secondes = config('jeu.chrono.duree_tour');
+        if ($actif->effet('chrono_reduit') > 0) {
+            $secondes = config('jeu.chrono.duree_tour_reduite');
+            $actif->definirEffet('chrono_reduit', $actif->effet('chrono_reduit') - 1);
+        }
+        $actif->definirEffet('chrono_du_tour', $secondes); // pour dessiner la barre (durée totale)
+
+        // Brouillage radar terminé : on révèle les résultats masqués
+        if ($actif->effet('brouillage') === 0 && $actif->effet('tirs_brouilles', [])) {
+            $actif->definirEffet('tirs_brouilles', []);
+        }
+        $actif->save();
+
+        $this->partie->update(['fin_tour_at' => now()->addSeconds($secondes)]);
+    }
+
+    /**
+     * Le temps du joueur actif est écoulé : son tour passe.
+     * N'importe quel participant peut le demander (POST /parties/{id}/temps-ecoule),
+     * mais c'est le SERVEUR qui vérifie l'heure.
+     *
+     * IDEMPOTENT : la partie est verrouillée (lockForUpdate). Si deux navigateurs
+     * appellent en même temps, le 2e attend le verrou, puis voit la NOUVELLE échéance
+     * (pas encore passée) → refus, rien ne change. Un seul tour est passé.
+     */
+    public function tempsEcoule(): array
+    {
+        return DB::transaction(function () {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+
+            if ($this->partie->statut !== 'en_cours' || $this->partie->fin_tour_at === null) {
+                throw ValidationException::withMessages(['chrono' => 'Pas de chrono dans cette partie.']);
+            }
+            if (now()->lessThan($this->partie->fin_tour_at)) {
+                throw ValidationException::withMessages(['chrono' => 'Le temps n\'est pas encore écoulé.']);
+            }
+
+            $actif = $this->participantActif();
+            $actif->tours_manques++;        // 3 tours manqués d'affilée = déconnecté
+            $actif->serie_en_cours = 0;     // ne pas tirer casse la série
+            $actif->definirEffet('tirs_bonus', 0); // les tirs bonus sont perdus
+            $actif->save();
+
+            $evenements = [[
+                'type' => 'tour_passe',
+                'equipe' => $actif->equipe,
+                'tireur' => self::nomDe($actif),
+                'participantId' => $actif->id,
+                'toursManques' => $actif->tours_manques,
+            ]];
+
+            $this->partie->increment('numero_tour');
+            $evenements = array_merge($evenements, $this->faireJouerLesIA());
+            $this->debutDeTour();
+
+            return $evenements;
         });
     }
 
@@ -292,6 +384,8 @@ class MoteurDeJeu
 
         $evenements = [];
         $navireArme = $this->armePrete($tireur);
+        // Brouillage radar subi : les résultats de CE tir seront cachés au tireur
+        $brouille = $tireur->effet('brouillage') > 0;
 
         if ($navireArme) {
             // --- Arme spéciale : elle se déclenche automatiquement ---
@@ -319,6 +413,11 @@ class MoteurDeJeu
             }
             $dejaVisees["$tx,$ty"] = true;
             $evenement = $this->tirerCase($tireur, $cible, $tx, $ty, $typeTir, $armeId);
+            if ($brouille) {
+                $evenement['brouille'] = true;
+                $tireur->definirEffet('tirs_brouilles', [...$tireur->effet('tirs_brouilles', []), $evenement['tirId']]);
+            }
+            unset($evenement['tirId']);
             $evenements[] = $evenement;
             // Toucher un navire OU ramasser une caisse ne casse pas la série
             $reussi = $reussi || $evenement['resultat'] !== 'rate';
@@ -338,10 +437,15 @@ class MoteurDeJeu
             $tireur->serie_en_cours++;
             $tireur->meilleure_serie = max($tireur->meilleure_serie, $tireur->serie_en_cours);
             if (! $tireur->est_ia) {
-                $evenements = array_merge($evenements, $this->verifierSeries($tireur, $cible));
+                $series = $this->verifierSeries($tireur, $cible);
+                // Brouillé : la série débloquée ne doit pas trahir qu'il a touché
+                $evenements = array_merge($evenements, array_map(fn ($e) => $e + ['brouille' => $brouille], $series));
             }
         } else {
             $tireur->serie_en_cours = 0;
+        }
+        if ($brouille) {
+            $tireur->definirEffet('brouillage', $tireur->effet('brouillage') - 1); // un tir brouillé de moins
         }
         $tireur->save();
 
@@ -388,7 +492,7 @@ class MoteurDeJeu
             'numero_tour' => $this->partie->numero_tour,
         ]);
 
-        $evenement = ['type' => 'tir', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'x' => $x, 'y' => $y, 'resultat' => $resultat, 'caisse' => (bool) $caisse];
+        $evenement = ['type' => 'tir', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'x' => $x, 'y' => $y, 'resultat' => $resultat, 'caisse' => (bool) $caisse, 'tirId' => $tir->id];
 
         // Statistiques : chaque case visée compte comme un tir (la précision reste <= 100 %)
         $tireur->nb_tirs++;
@@ -492,8 +596,11 @@ class MoteurDeJeu
                     $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') + 3);
                     break;
 
-                case 'brouillage': // Brouillage radar : l'adversaire tire "à l'aveugle" 2 fois
-                case 'chrono_reduit': // Pression : contre l'IA, elle tire dans la précipitation 3 fois
+                // Brouillage radar : l'adversaire ne voit pas le résultat de ses 2 prochains tirs.
+                // Pression : en ligne, son chrono passe à 10 s pendant 3 tours.
+                // Contre l'IA, ces deux séries « aveuglent » l'IA : elle tire au hasard.
+                case 'brouillage':
+                case 'chrono_reduit':
                     $duree = $serie->effet === 'brouillage' ? 2 : 3;
                     $this->partie->participants()->where('equipe', $cible)->get()
                         ->each(function (Participant $adversaire) use ($duree, $serie) {
@@ -538,9 +645,53 @@ class MoteurDeJeu
         });
     }
 
+    /**
+     * L'équipe adverse peut-elle être déclarée forfait ? Oui si TOUS ses membres
+     * sont des humains déconnectés (une IA ne se déconnecte jamais).
+     * Renvoie ['possible' => bool, 'possibleA' => Carbon|null] : possibleA = le moment
+     * où ce sera possible si personne ne revient (pour le compte à rebours affiché).
+     */
+    public function forfaitPossible(int $equipeAdverse): array
+    {
+        $adversaires = $this->partie->participants()->where('equipe', $equipeAdverse)->get();
+
+        if ($this->partie->mode === 'ia' || $this->partie->statut !== 'en_cours' || $adversaires->contains('est_ia', true)) {
+            return ['possible' => false, 'possibleA' => null];
+        }
+
+        return [
+            'possible' => $adversaires->every(fn (Participant $p) => $p->estDeconnecte()),
+            // Le dernier à « expirer » décide
+            'possibleA' => $adversaires->map(fn (Participant $p) => $p->deconnecteA())->max(),
+        ];
+    }
+
+    /**
+     * Victoire par FORFAIT : réclamée par un joueur dont tous les adversaires sont déconnectés.
+     * Vérifié côté serveur (verrou, comme pour l'abandon), puis récompenses normales.
+     */
+    public function reclamerForfait(Participant $joueur): void
+    {
+        DB::transaction(function () use ($joueur) {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+            $equipeAdverse = $this->equipeAdverse($joueur);
+
+            if (! $this->forfaitPossible($equipeAdverse)['possible']) {
+                throw ValidationException::withMessages(['forfait' => 'Ton adversaire est encore là : impossible de réclamer la victoire.']);
+            }
+
+            // Pour l'écran de fin : « X a été déclaré forfait »
+            $this->partie->participants()->where('equipe', $equipeAdverse)->get()->each(function (Participant $p) {
+                $p->definirEffet('forfait', true);
+                $p->save();
+            });
+            $this->terminer($joueur->equipe);
+        });
+    }
+
     private function terminer(int $equipeGagnante): void
     {
-        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now()]);
+        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now(), 'fin_tour_at' => null]);
 
         // Partie en ligne : le salon se rouvre pour une revanche, les joueurs ne sont plus "en partie"
         $this->partie->salon?->rouvrir();
@@ -617,6 +768,26 @@ class MoteurDeJeu
         }
 
         return $participant->partie->mode === 'ia' ? 'IA' : 'IA '.($participant->ordre_tour + 1);
+    }
+
+    /**
+     * Ce que le tireur BROUILLÉ a le droit de voir de ses propres événements :
+     * pas le résultat de ses tirs (« brouille »), ni les séries qu'ils ont débloquées.
+     * (Les autres joueurs reçoivent les vrais résultats par TirEffectue.)
+     */
+    public static function masquerTirsBrouilles(array $evenements): array
+    {
+        $visibles = [];
+        foreach ($evenements as $evenement) {
+            if (! ($evenement['brouille'] ?? false)) {
+                $visibles[] = $evenement;
+            } elseif ($evenement['type'] === 'tir') {
+                $visibles[] = ['resultat' => 'brouille', 'caisse' => false] + array_diff_key($evenement, ['navire' => 1, 'resultat' => 1, 'caisse' => 1]);
+            }
+            // une série débloquée par un tir brouillé : on ne l'annonce pas
+        }
+
+        return $visibles;
     }
 
     public static function decrireNavire(Navire $navire): array

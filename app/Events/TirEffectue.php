@@ -29,6 +29,7 @@ class TirEffectue implements ShouldBroadcastNow
         'revelation' => ['type', 'equipe', 'tireur'],
         'serie' => ['type', 'equipe', 'tireur', 'nom', 'description'],
         'tir_bonus' => ['type', 'equipe', 'tireur', 'restants'],
+        'tour_passe' => ['type', 'equipe', 'tireur', 'participantId', 'toursManques'],
         'fin' => ['type', 'equipe_gagnante'],
     ];
 
@@ -46,6 +47,9 @@ class TirEffectue implements ShouldBroadcastNow
         return [
             'tireurId' => $this->tireur?->id,
             'evenements' => self::evenementsPublics($this->evenements),
+            // Chrono du tour suivant (l'heure du serveur sert à corriger l'horloge du navigateur)
+            'finTourAt' => $this->partie->fin_tour_at?->getTimestampMs(),
+            'maintenant' => now()->getTimestampMs(),
             'fin' => $this->partie->statut === 'terminee' ? route('parties.fin', $this->partie) : null,
         ];
     }

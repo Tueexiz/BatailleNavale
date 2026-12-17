@@ -4,7 +4,15 @@
 
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
         <div class="text-center">
-            <p class="titre-section">{{ $abandon ? \App\Jeu\MoteurDeJeu::nomDe($abandon).' a abandonné' : 'Flotte ennemie anéantie' }}</p>
+            <p class="titre-section">
+                @if ($abandon)
+                    {{ \App\Jeu\MoteurDeJeu::nomDe($abandon) }} a abandonné
+                @elseif ($forfait)
+                    Victoire par forfait : {{ $partie->mode === 'equipe' ? "l'équipe adverse s'est déconnectée" : \App\Jeu\MoteurDeJeu::nomDe($forfait).' s\'est déconnecté' }}
+                @else
+                    Flotte ennemie anéantie
+                @endif
+            </p>
             <h1 class="font-titre text-6xl sm:text-7xl uppercase tracking-widest text-radar drop-shadow-[0_0_25px_rgba(62,224,197,0.45)]">Victoire</h1>
             @include('jeu.partials.adversaires')
         </div>

@@ -5,6 +5,7 @@ use App\Http\Controllers\AmiController;
 use App\Http\Controllers\BoutiqueController;
 use App\Http\Controllers\InventaireController;
 use App\Http\Controllers\PartieController;
+use App\Http\Controllers\PresenceController;
 use App\Http\Controllers\ProfilController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SalonController;
@@ -30,12 +31,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/parties/{partie}/allies', [PartieController::class, 'allies'])->name('parties.allies');
     Route::post('/parties/{partie}/abandon', [PartieController::class, 'abandonner'])->name('parties.abandon');
 
+    // Chrono de tour et déconnexion
+    Route::post('/parties/{partie}/temps-ecoule', [PartieController::class, 'tempsEcoule'])->name('parties.temps-ecoule');
+    Route::post('/parties/{partie}/presence', [PartieController::class, 'presence'])->name('parties.presence');
+    Route::post('/parties/{partie}/forfait', [PartieController::class, 'forfait'])->name('parties.forfait');
+    Route::post('/presence', PresenceController::class)->name('presence'); // heartbeat de toutes les pages
+
     // Salons multijoueur (maquette 06)
     Route::get('/salons', [SalonController::class, 'index'])->name('salons.index');
     Route::post('/salons', [SalonController::class, 'creer'])->name('salons.creer');
     Route::post('/salons/rejoindre', [SalonController::class, 'rejoindreParCode'])->name('salons.rejoindre.code');
     Route::get('/salons/{salon}', [SalonController::class, 'show'])->name('salons.show');
     Route::get('/salons/{salon}/etat', [SalonController::class, 'etat'])->name('salons.etat');
+    Route::post('/salons/{salon}/presence', [SalonController::class, 'presence'])->name('salons.presence');
     Route::post('/salons/{salon}/rejoindre', [SalonController::class, 'rejoindre'])->name('salons.rejoindre');
     Route::post('/salons/{salon}/quitter', [SalonController::class, 'quitter'])->name('salons.quitter');
     Route::post('/salons/{salon}/equipe', [SalonController::class, 'changerEquipe'])->name('salons.equipe');

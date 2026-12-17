@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -25,7 +26,43 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'derniere_activite_at' => 'datetime',
         ];
+    }
+
+    /* =====================================================================
+     * Présence (liste d'amis, salon)
+     * ===================================================================== */
+
+    /**
+     * Note l'activité du joueur (au plus une écriture toutes les 60 s, pour ne pas
+     * écrire en base à chaque page). S'il était « hors_ligne », il repasse « en_ligne ».
+     */
+    public function noterActivite(bool $forcer = false): void
+    {
+        if (! $forcer && $this->derniere_activite_at?->greaterThan(now()->subMinute())) {
+            return;
+        }
+        $this->derniere_activite_at = now();
+        $this->saveQuietly();
+        // S'il s'était déconnecté (« hors_ligne »), il repasse « en_ligne »
+        self::whereKey($this->id)->where('statut_presence', 'hors_ligne')->update(['statut_presence' => 'en_ligne']);
+    }
+
+    /**
+     * La présence AFFICHÉE ($joueur->presence) : statut_presence, sauf si le joueur
+     * n'a rien fait depuis plus de 2 minutes (onglet fermé sans se déconnecter) → hors_ligne.
+     */
+    protected function presence(): Attribute
+    {
+        return Attribute::make(get: function () {
+            $limite = now()->subSeconds(config('jeu.deconnexion.delai_en_ligne'));
+            if ($this->derniere_activite_at === null || $this->derniere_activite_at->lessThan($limite)) {
+                return 'hors_ligne';
+            }
+
+            return $this->statut_presence;
+        });
     }
 
     /** POSSEDER : les armes achetées (un exemplaire par achat). */

@@ -6,6 +6,7 @@ use App\Events\PartieDemarree;
 use App\Events\PartieTerminee;
 use App\Events\PlacementValide;
 use App\Events\TirEffectue;
+use App\Events\TourPasse;
 use App\Jeu\EtatPartie;
 use App\Jeu\MoteurDeJeu;
 use App\Models\Participant;
@@ -129,10 +130,63 @@ class PartieController extends Controller
         }
 
         return response()->json([
+            // Brouillé : je ne dois pas voir le résultat de mes propres tirs
+            'evenements' => MoteurDeJeu::masquerTirsBrouilles($evenements),
+            'etat' => EtatPartie::pour($moi->fresh()),
+            'fin' => $partie->statut === 'terminee' ? route('parties.fin', $partie) : null,
+        ]);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Chrono et déconnexion (cf. obsidian/Chrono et déconnexion.md)        */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * POST /parties/{partie}/temps-ecoule (JSON) : le chrono affiché est à 0.
+     * N'importe quel participant peut l'appeler ; le SERVEUR vérifie l'heure
+     * (422 si c'est trop tôt) et ne passe le tour qu'une seule fois.
+     */
+    public function tempsEcoule(Request $request, Partie $partie): JsonResponse
+    {
+        $moi = $this->monParticipant($request, $partie);
+        $moi->signeDeVie(actif: false); // il est là, mais ça ne prouve pas qu'il joue
+
+        $evenements = (new MoteurDeJeu($partie))->tempsEcoule();
+        $partie->refresh();
+
+        TourPasse::diffuserAuxAutres($partie, $evenements);
+
+        return response()->json([
             'evenements' => $evenements,
             'etat' => EtatPartie::pour($moi->fresh()),
             'fin' => $partie->statut === 'terminee' ? route('parties.fin', $partie) : null,
         ]);
+    }
+
+    /**
+     * POST /parties/{partie}/presence (JSON) : le « heartbeat », toutes les 15 s.
+     * actif = le joueur a bougé la souris / tapé au clavier depuis le dernier appel :
+     * dans ce cas seulement, son compteur de tours manqués repart à 0.
+     * Réponse : la présence de chacun et le forfait possible.
+     */
+    public function presence(Request $request, Partie $partie): JsonResponse
+    {
+        $moi = $this->monParticipant($request, $partie);
+        $moi->signeDeVie(actif: $request->boolean('actif', true));
+
+        return response()->json(EtatPartie::presence($moi->fresh()));
+    }
+
+    /** POST /parties/{partie}/forfait (JSON) : réclamer la victoire, tous mes adversaires sont déconnectés. */
+    public function forfait(Request $request, Partie $partie): JsonResponse
+    {
+        $moi = $this->monParticipant($request, $partie);
+        $moi->signeDeVie();
+
+        (new MoteurDeJeu($partie))->reclamerForfait($moi);
+        PartieTerminee::diffuser($partie->fresh(), 'forfait', MoteurDeJeu::nomDe($moi));
+
+        return response()->json(['url' => route('parties.fin', $partie)]);
     }
 
     /** POST /parties/{partie}/abandon : défaite pour mon équipe, victoire pour l'autre. */
@@ -167,6 +221,8 @@ class PartieController extends Controller
             'allies' => $allies,
             // Celui qui a abandonné (s'il y en a un) : l'écran de fin l'explique
             'abandon' => $partie->participants()->get()->first(fn ($p) => $p->effet('abandon', false)),
+            // Victoire par forfait : les adversaires déconnectés
+            'forfait' => $partie->participants()->get()->first(fn ($p) => $p->effet('forfait', false)),
             // Revanche : retour au salon si la partie venait d'un salon dont je suis encore membre
             'salon' => $partie->salon && $partie->salon->aPourMembre($request->user()) ? $partie->salon : null,
             'caisses' => $moi->caissesRecuperees()->get(),

@@ -22,7 +22,16 @@ class EtatPartie
         $adverse = $moteur->equipeAdverse($moi);
 
         $tirsSur = fn (int $equipeCible) => Tir::whereHas('participant', fn ($q) => $q->where('partie_id', $partie->id))
-            ->where('equipe_cible', $equipeCible)->orderBy('id')->get(['x', 'y', 'resultat'])->toArray();
+            ->where('equipe_cible', $equipeCible)->orderBy('id')->get(['id', 'navire_touche_id', 'x', 'y', 'resultat']);
+
+        // BROUILLAGE RADAR : les résultats de mes tirs brouillés sont masqués ICI, côté serveur.
+        // Le navigateur reçoit « brouille » à la place de touché / raté : même en lisant le JSON, on ne sait rien.
+        $mesTirsBrouilles = Tir::whereIn('id', $moi->effet('tirs_brouilles', []))->get();
+        $brouille = $mesTirsBrouilles->isNotEmpty();
+        $tirsEnnemis = $tirsSur($adverse);
+        // Navires coulés par un tir brouillé et caisses ramassées par un tir brouillé : cachés aussi
+        $naviresCaches = $mesTirsBrouilles->where('resultat', 'coule')->pluck('navire_touche_id')->all();
+        $casesBrouillees = $mesTirsBrouilles->mapWithKeys(fn ($t) => ["{$t->x},{$t->y}" => true])->all();
 
         $prochaineArme = $moteur->armePrete($moi);
         $actif = $partie->statut === 'en_cours' ? $moteur->participantActif() : null;
@@ -38,6 +47,16 @@ class EtatPartie
                 'monTour' => $actif?->id === $moi->id,
                 // Qui doit tirer (pour afficher « Tour de Moussaillon »)
                 'joueurActif' => $actif ? ['id' => $actif->id, 'nom' => MoteurDeJeu::nomDe($actif), 'equipe' => $actif->equipe] : null,
+                // CHRONO : échéance du tour (en millisecondes) et durée totale du tour, null contre l'IA.
+                // « maintenant » = l'heure du SERVEUR : le navigateur en déduit le décalage de son horloge.
+                'finTourAt' => $partie->fin_tour_at?->getTimestampMs(),
+                'dureeTour' => $partie->fin_tour_at && $actif ? $actif->effet('chrono_du_tour', config('jeu.chrono.duree_tour')) : null,
+                'maintenant' => now()->getTimestampMs(),
+            ],
+            // Réglages utiles au navigateur (heartbeat)
+            'reglages' => [
+                'intervallePresence' => config('jeu.deconnexion.intervalle_presence'),
+                'delaiInactivite' => config('jeu.deconnexion.delai_inactivite'),
             ],
             // Tous les participants dans l'ordre des tours (infos publiques uniquement)
             'participants' => $participants->map(fn ($p) => [
@@ -47,18 +66,26 @@ class EtatPartie
                 'estIa' => $p->est_ia,
                 'placementValide' => $p->placement_valide,
                 'flotteCoulee' => $p->placement_valide && $p->navires()->where('est_coule', false)->doesntExist(),
-            ])->all(),
+            ] + self::presenceDe($p))->all(),
+            // Victoire par forfait : possible pour MON équipe ?
+            'forfait' => self::forfait($moteur, $adverse),
             'moi' => [
                 'id' => $moi->id,
                 'nom' => MoteurDeJeu::nomDe($moi),
                 'equipe' => $moi->equipe,
-                'serie' => $moi->serie_en_cours,
-                'meilleureSerie' => $moi->meilleure_serie,
+                // Brouillé : ces compteurs trahiraient mes touches, on les cache (null = « ? »)
+                'serie' => $brouille ? null : $moi->serie_en_cours,
+                'meilleureSerie' => $brouille ? null : $moi->meilleure_serie,
                 'tirs' => $moi->nb_tirs,
-                'touches' => $moi->nb_touches,
-                'monnaie' => $moi->monnaie_gagnee,
-                'xp' => $moi->xp_gagne,
+                'touches' => $brouille ? null : $moi->nb_touches,
+                'monnaie' => $brouille ? null : $moi->monnaie_gagnee,
+                'xp' => $brouille ? null : $moi->xp_gagne,
                 'tirsBonus' => $moi->effet('tirs_bonus'),
+                // Brouillage radar : tirs encore brouillés à venir, et y a-t-il des résultats masqués ?
+                'brouillage' => $moi->effet('brouillage'),
+                'brouille' => $brouille,
+                // Pression : tours à venir avec un chrono réduit
+                'chronoReduit' => $moi->effet('chrono_reduit'),
             ],
             // Ma flotte : je vois tout
             'flotte' => $moi->navires()->with('typeBateau', 'exemplaireArme.arme')->orderBy('id')->get()
@@ -76,20 +103,58 @@ class EtatPartie
                 ->orderBy('id')->get()
                 ->map(fn ($n) => MoteurDeJeu::decrireNavire($n) + ['coule' => $n->est_coule])->all(),
             'grilleAlliee' => [
-                'tirs' => $tirsSur($moi->equipe),
+                'tirs' => $tirsSur($moi->equipe)->map(fn ($t) => ['x' => $t->x, 'y' => $t->y, 'resultat' => $t->resultat])->all(),
             ],
             'grilleEnnemie' => [
-                'tirs' => $tirsSur($adverse),
-                // Seuls les navires ennemis COULÉS sont révélés
+                'tirs' => $tirsEnnemis->map(fn ($t) => [
+                    'x' => $t->x,
+                    'y' => $t->y,
+                    'resultat' => $mesTirsBrouilles->contains('id', $t->id) ? 'brouille' : $t->resultat,
+                ])->all(),
+                // Seuls les navires ennemis COULÉS sont révélés (sauf coulés par un de mes tirs brouillés)
                 'naviresCoules' => $moteur->navires($adverse)->where('est_coule', true)
+                    ->reject(fn ($n) => in_array($n->id, $naviresCaches))
                     ->map(fn ($n) => MoteurDeJeu::decrireNavire($n))->values()->all(),
                 // Les caisses de mon équipe (en équipe, n'importe quel coéquipier peut les ramasser)
                 'caisses' => Caisse::whereHas('poseur', fn ($q) => $q->where('partie_id', $partie->id)->where('equipe', $moi->equipe))->get()
-                    ->map(fn ($c) => ['x' => $c->x, 'y' => $c->y, 'recuperee' => $c->recupere_par_id !== null])->all(),
+                    ->map(fn ($c) => ['x' => $c->x, 'y' => $c->y, 'recuperee' => $c->recupere_par_id !== null && ! isset($casesBrouillees["{$c->x},{$c->y}"])])->all(),
                 'revelees' => array_values($moi->effet('revelees', [])),
             ],
             'prochaineArme' => $prochaineArme?->exemplaireArme->arme->nom,
             'series' => Serie::orderBy('tirs_requis')->get(['nom', 'tirs_requis', 'description'])->toArray(),
         ];
+    }
+
+    /**
+     * Réponse du heartbeat (POST /parties/{id}/presence) : seulement la présence
+     * de chacun et le forfait, pour ne pas renvoyer tout l'état toutes les 15 s.
+     */
+    public static function presence(Participant $moi): array
+    {
+        $moteur = new MoteurDeJeu($moi->partie);
+
+        return [
+            'participants' => $moi->partie->participants()->orderBy('ordre_tour')->get()
+                ->map(fn ($p) => ['id' => $p->id] + self::presenceDe($p))->all(),
+            'forfait' => self::forfait($moteur, $moteur->equipeAdverse($moi)),
+            'maintenant' => now()->getTimestampMs(),
+        ];
+    }
+
+    /** Infos publiques de présence d'un participant (dates en millisecondes). */
+    private static function presenceDe(Participant $p): array
+    {
+        return [
+            'deconnecte' => $p->estDeconnecte(),
+            'toursManques' => $p->tours_manques,
+            'derniereActivite' => $p->est_ia ? null : $p->derniere_activite_at?->getTimestampMs(),
+        ];
+    }
+
+    private static function forfait(MoteurDeJeu $moteur, int $equipeAdverse): array
+    {
+        $forfait = $moteur->forfaitPossible($equipeAdverse);
+
+        return ['possible' => $forfait['possible'], 'possibleA' => $forfait['possibleA']?->getTimestampMs()];
     }
 }
