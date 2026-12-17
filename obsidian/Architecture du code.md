@@ -12,6 +12,10 @@ app/
   Http/Controllers/PartieController.php    parties (maquettes 07 à 10), contre l'IA et en ligne
   Http/Controllers/SalonController.php     salons multijoueur (maquette 06)
   Http/Controllers/AccueilController.php   menu principal (maquette 03)
+  Http/Controllers/BoutiqueController.php  catalogue et achat (maquette 04) → [[Boutique, inventaire et amis]]
+  Http/Controllers/ProfilController.php    profil, statistiques, historique (maquette 05)
+  Http/Controllers/InventaireController.php  équiper / déséquiper une arme
+  Http/Controllers/AmiController.php       demandes d'amis
   Http/Requests/Auth/LoginRequest.php       connexion par pseudo OU email
   Models/                                   1 modèle par entité du [[MCD]]
 database/
@@ -26,6 +30,9 @@ resources/
   views/
     auth/login.blade.php, register.blade.php    maquettes 01 et 02
     accueil.blade.php                           maquette 03
+    boutique.blade.php                          maquette 04
+    profil.blade.php                            maquette 05 (3 onglets Alpine)
+    partials/messages.blade.php                 messages flash succès / erreur
     regles.blade.php
     salons/index.blade.php, show.blade.php      maquette 06 (liste / création, puis le salon)
     salons/partials/invitations.blade.php       encart des invitations (inclus dans layouts/app)

@@ -9,6 +9,7 @@ Projet : application web de Bataille Navale avec progression, armurerie, séries
 - [[Cahier des charges]] : ce qu'on doit livrer
 - [[Choix techniques]] : pourquoi Laravel, Three.js, Blade + Alpine, MySQL
 - [[MCD]] : base de données (Merise) et passage au MLD
+- [[Boutique, inventaire et amis]] : achat d'armes, équipement, système d'amis
 - [[Moteur de jeu et IA]] : comment une partie fonctionne côté serveur, l'IA
 - [[Three.js expliqué]] : comment marche la 3D, pour pouvoir la réexpliquer
 - [[Temps réel avec Reverb]] : comment un tir arrive chez l'adversaire
@@ -25,8 +26,8 @@ Projet : application web de Bataille Navale avec progression, armurerie, séries
 | 01 | Connexion | ✅ fait |
 | 02 | Inscription | ✅ fait |
 | 03 | Accueil | ✅ fait (amis en lecture seule) |
-| 04 | Boutique | ⬜ à faire |
-| 05 | Profil / Inventaire / Amis | 🟨 profil Breeze seulement |
+| 04 | Boutique | ✅ fait → [[Boutique, inventaire et amis]] |
+| 05 | Profil / Inventaire / Amis | ✅ fait → [[Boutique, inventaire et amis]] |
 | 06 | Salon multijoueur | ✅ fait (code, équipes, prêt, IA, invitation par pseudo) → [[Salon et multijoueur]] |
 | 07 | Placement bateaux & caisses | ✅ fait (envoyé et revérifié par le serveur) |
 | 08 | En jeu | ✅ fait contre l'IA, en 1v1 en ligne et en équipes |
