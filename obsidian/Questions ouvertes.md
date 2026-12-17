@@ -14,9 +14,11 @@ Retour : [[00 - Accueil]]
 - [x] **Taille de grille** : `ceil(10 × √joueurs par équipe)` → 16v16 = 40×40 (et pas 57×57 avec le total des joueurs)
 - [ ] **Salon privé** : pas de colonne dans `salons` ; tous les salons ouverts sont listés. Ajouter `est_prive` ?
 - [ ] **Abandon en équipe** : aujourd'hui toute l'équipe perd. Plutôt remplacer le joueur par une IA ?
-- [ ] **Déconnexion en pleine partie** : rien ne remplace un joueur qui ferme l'onglet (la partie l'attend)
-- [ ] `statut_presence` = `hors_ligne` à la déconnexion : pas encore codé (à voir avec le système d'amis)
+- [x] **Déconnexion en pleine partie** : ses tours passent au chrono ; après 3 tours manqués ou 60 s sans signe de vie, victoire par forfait → [[Chrono et déconnexion]]
+- [x] `statut_presence` = `hors_ligne` à la déconnexion (logout) ; « en ligne » calculé sur l'activité des 2 dernières minutes → [[Chrono et déconnexion]]
 - [ ] Monnaie de départ : 500 pièces, à valider
-- [ ] **Chrono de réflexion** : pas encore codé (il faudra un temps limite par tour pour que la série « Pression » ait un effet en 1v1)
-- [ ] **Brouillage contre un humain** : l'effet est enregistré (`effets.brouillage`) mais l'affichage « résultat masqué » reste à faire pour le 1v1
+- [x] **Chrono de réflexion** : 30 s par tour en ligne, 10 s sous « Pression » ; pas de chrono contre l'IA → [[Chrono et déconnexion]]
+- [x] **Brouillage contre un humain** : résultats de ses 2 prochains tirs masqués par le serveur (« ? »), révélés au tour suivant → [[Chrono et déconnexion]]
 - [ ] Les **séries** ne profitent qu'aux joueurs humains (l'IA n'en déclenche pas) : OK ?
+- [ ] **Placement sans fin** : un joueur qui ne valide jamais son placement bloque la partie (pas de chrono pendant le placement)
+- [ ] **Partie abandonnée par tout le monde** : la commande planifiée passe un tour par minute sans jamais la terminer. La clore automatiquement ?

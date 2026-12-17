@@ -25,13 +25,13 @@ Retour : [[00 - Accueil]] · [[Temps réel avec Reverb]] · [[Moteur de jeu et I
 Code : `app/Models/Salon.php` (règles du salon), `app/Http/Controllers/SalonController.php` (fin), `resources/js/multijoueur/salon.js`, `resources/views/salons/`.
 
 ### `statut_presence` (table `users`)
-`en_salon` quand on crée/rejoint un salon · `en_partie` au lancement · `en_ligne` quand on quitte le salon ou à la fin de la partie (`hors_ligne` reste géré par la connexion, pas encore codé).
+`en_salon` quand on crée/rejoint un salon · `en_partie` au lancement · `en_ligne` quand on quitte le salon ou à la fin de la partie · `hors_ligne` à la déconnexion (logout). Affiché « hors ligne » aussi après 2 min sans activité → [[Chrono et déconnexion]].
 
 ## Les canaux : présence vs privé
 | Canal | Type | Qui a le droit (`routes/channels.php`) | Pourquoi ce type |
 |---|---|---|---|
 | `salon.{id}` | **présence** | les membres du salon | on veut savoir **qui est connecté** à la page (point vert) : Echo donne `here`, `joining`, `leaving` |
-| `partie.{id}` | **privé** | les participants de la partie | seuls les joueurs de la partie doivent recevoir les tirs |
+| `partie.{id}` | **privé** + **présence** | les participants de la partie | privé : recevoir les tirs ; présence : voir qui a la page ouverte (« déconnecté ») → [[Chrono et déconnexion]] |
 | `App.Models.User.{id}` | **privé** | le joueur lui-même | ses invitations |
 
 Un canal **public** n'est pas utilisé : n'importe qui pourrait écouter.
@@ -48,7 +48,8 @@ Tous implémentent `ShouldBroadcastNow` : envoyés **pendant** la requête, donc
 | `PlacementValide` | `partie.{id}` | qui a validé, son équipe, combien restent | écran d'attente ; en équipe, la page de placement recharge les navires des coéquipiers |
 | `PartieDemarree` | `partie.{id}` | l'URL de la bataille | l'écran d'attente se débloque tout seul |
 | `TirEffectue` | `partie.{id}` | les **événements publics** du tour (case, résultat, navire **coulé**, série…) + URL de fin | la bataille anime les tirs reçus |
-| `PartieTerminee` | `partie.{id}` | « X a abandonné », équipe gagnante, URL de fin | redirection vers victoire / défaite |
+| `PartieTerminee` | `partie.{id}` | « X a abandonné » ou victoire par forfait, équipe gagnante, URL de fin | redirection vers victoire / défaite |
+| `TourPasse` | `partie.{id}` | « X n'a pas joué à temps », tirs des IA, nouvelle échéance | chrono et journal → [[Chrono et déconnexion]] |
 
 ## SÉCURITÉ : ne jamais diffuser un navire non coulé
 - `PlacementValide` ne contient **aucune** position (les adversaires écoutent aussi ce canal).
