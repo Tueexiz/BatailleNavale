@@ -17,6 +17,8 @@
  * grâce à l'en-tête X-Socket-ID) : pas de double animation.
  */
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+/** « de Moussaillon », mais « d'Amiral » (élision devant une voyelle). */
+const de = (nom) => (/^[aeiouyhàâéèêîôû]/i.test(nom) ? `d'${nom}` : `de ${nom}`);
 
 export function partie({ etat, urlTir, urlEtat }) {
     let scene = null; // hors de l'état Alpine (voir placement.js)
@@ -43,8 +45,8 @@ export function partie({ etat, urlTir, urlEtat }) {
             if (this.monTour) return 'À toi de jouer';
             if (!actif) return '…';
             if (!this.enLigne) return "L'IA vise…";
-            if (actif.equipe === this.etat.moi.equipe) return `Tour de ${actif.nom} (allié)`;
-            return this.etat.partie.mode === 'joueur' ? "Tour de l'adversaire" : `Tour de ${actif.nom}`;
+            if (actif.equipe === this.etat.moi.equipe) return `Tour ${de(actif.nom)} (allié)`;
+            return this.etat.partie.mode === 'joueur' ? "Tour de l'adversaire" : `Tour ${de(actif.nom)}`;
         },
         /** Jauge de série : % jusqu'à la plus grande série (9). */
         get jaugeSerie() {
@@ -148,6 +150,9 @@ export function partie({ etat, urlTir, urlEtat }) {
         async jouerEvenements(evenements) {
             const monEquipe = this.etat.moi.equipe;
             let equipePrecedente = monEquipe;
+            // En équipe, un tour peut contenir des dizaines de tirs (IA) : on accélère pour rester sous ~3 s
+            const nbTirs = evenements.filter((ev) => ev.type === 'tir').length;
+            const pause = this.enLigne ? Math.max(60, Math.min(350, 3000 / nbTirs)) : 180;
 
             for (const ev of evenements) {
                 const monCamp = ev.equipe === monEquipe; // moi ou un coéquipier
@@ -159,7 +164,7 @@ export function partie({ etat, urlTir, urlEtat }) {
                     scene.ajouterMarqueur(grille, ev.x, ev.y, ev.resultat === 'caisse' ? 'caisse' : ev.resultat);
                     this.noter(this.texteTir(ev), ev.resultat === 'rate' ? 'rate' : monCamp ? 'succes' : 'danger');
                     if (ev.caisse) this.noter(this.texteCaisse(ev), 'or');
-                    await attendre(this.enLigne ? 350 : 180);
+                    await attendre(pause);
                 } else if (ev.type === 'arme') {
                     this.noter(`${this.qui(ev)} : ${ev.navire} déclenche ${ev.nom} !`, 'arme');
                 } else if (ev.type === 'serie') {
