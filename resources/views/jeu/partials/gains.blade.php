@@ -35,7 +35,7 @@
         <h3 class="text-sm text-slate-300 mb-2">Caisses récupérées : {{ $caisses->count() }}</h3>
         @forelse ($caisses as $caisse)
             <div class="flex justify-between text-sm py-1 border-b border-acier/50 last:border-0">
-                <span>Caisse en {{ chr(65 + $caisse->x) }}{{ $caisse->y + 1 }}</span>
+                <span>Caisse en {{ \App\Jeu\Placement::nomCase($caisse->x, $caisse->y) }}</span>
                 <span><span class="text-or">+{{ $caisse->gain_monnaie }}</span> · <span class="text-radar">+{{ $caisse->gain_xp }} XP</span></span>
             </div>
         @empty

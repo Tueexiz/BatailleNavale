@@ -2,7 +2,7 @@
 <x-app-layout>
     <x-slot name="titre">Bataille</x-slot>
 
-    <div x-data="partie(@js(['etat' => $etat, 'urlTir' => route('parties.tirer', $partie)]))"
+    <div x-data="partie(@js(['etat' => $etat, 'urlTir' => route('parties.tirer', $partie), 'urlEtat' => route('parties.etat', $partie)]))"
          class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 xl:grid-cols-[1fr_340px]">
 
         <div class="space-y-4">
@@ -15,20 +15,26 @@
                         <span class="relative inline-flex rounded-full h-3 w-3" :class="monTour ? 'bg-radar' : 'bg-alerte'"></span>
                     </span>
                     <span class="font-titre uppercase tracking-widest" :class="monTour ? 'text-radar' : 'text-alerte'"
-                          x-text="monTour ? 'À toi de tirer' : 'L\'IA vise…'"></span>
+                          x-text="texteTour"></span>
                 </div>
-                <div class="text-sm text-slate-400">
+                <div class="text-sm text-slate-400 flex items-center">
                     Tour <span class="text-slate-100 font-titre" x-text="etat.partie.tour"></span>
                     <template x-if="etat.moi.tirsBonus > 0">
                         <span class="ms-3 text-or">+<span x-text="etat.moi.tirsBonus"></span> tir(s) bonus</span>
                     </template>
+                    {{-- Abandon : défaite pour mon équipe, victoire pour l'autre --}}
+                    <form method="POST" action="{{ route('parties.abandon', $partie) }}" class="ms-4"
+                          onsubmit="return confirm('Abandonner la partie ? Ce sera une défaite.')">
+                        @csrf
+                        <button class="text-xs uppercase tracking-widest text-slate-400 hover:text-alerte border border-acier hover:border-alerte rounded px-2 py-1">Abandonner</button>
+                    </form>
                 </div>
             </div>
 
             {{-- Scène 3D --}}
             <div class="panneau relative overflow-hidden">
                 <div class="absolute top-3 inset-x-0 flex justify-around pointer-events-none z-10">
-                    <span class="titre-section">Ta flotte</span>
+                    <span class="titre-section" x-text="etat.partie.mode === 'equipe' ? 'Ton équipe' : 'Ta flotte'"></span>
                     <span class="titre-section !text-alerte">Grille ennemie : clique pour tirer</span>
                 </div>
                 <div x-ref="scene" class="h-[62vh] min-h-[440px] w-full" :class="monTour ? 'cursor-crosshair' : 'cursor-wait'"></div>
@@ -57,6 +63,25 @@
         </div>
 
         <aside class="space-y-4">
+            {{-- En ligne : l'ordre des tours (les équipes alternent) --}}
+            <template x-if="enLigne">
+                <section class="panneau p-5">
+                    <h2 class="titre-section mb-3">Ordre des tours</h2>
+                    <ol class="space-y-1 text-sm max-h-48 overflow-y-auto pe-1">
+                        <template x-for="p in etat.participants" :key="p.id">
+                            <li class="flex items-center justify-between px-2 py-1 rounded"
+                                :class="etat.partie.joueurActif?.id === p.id ? 'bg-radar/15 text-radar' : ''">
+                                <span>
+                                    <span class="inline-block w-2 h-2 rounded-full me-1" :class="p.equipe === etat.moi.equipe ? 'bg-radar' : 'bg-alerte'"></span>
+                                    <span x-text="p.nom + (p.id === etat.moi.id ? ' (toi)' : '')" :class="p.flotteCoulee && 'line-through opacity-60'"></span>
+                                </span>
+                                <span class="text-xs text-slate-500" x-text="p.flotteCoulee ? 'flotte coulée' : ('équipe ' + p.equipe)"></span>
+                            </li>
+                        </template>
+                    </ol>
+                </section>
+            </template>
+
             {{-- Jauge de série de tirs --}}
             <section class="panneau p-5">
                 <div class="flex justify-between items-baseline">

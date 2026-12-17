@@ -6,12 +6,16 @@
         'taille' => $partie->taille_grille,
         'flotte' => $flotte,
         'url' => route('parties.placement.valider', $partie),
+        'allies' => $allies,
+        // Partie en ligne : de quoi écouter Reverb et recharger les navires des coéquipiers
+        'partieId' => $partie->mode === 'ia' ? null : $partie->id,
+        'urlAllies' => $partie->mode === 'ia' ? null : route('parties.allies', $partie),
     ]))" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 lg:grid-cols-[1fr_300px]">
 
         {{-- Scène 3D --}}
         <div class="panneau relative overflow-hidden">
             <div class="absolute top-3 inset-x-0 flex justify-around pointer-events-none z-10">
-                <span class="titre-section">Ta flotte</span>
+                <span class="titre-section">{{ $partie->mode === 'equipe' ? 'Grille de ton équipe' : 'Ta flotte' }}</span>
                 <span class="titre-section !text-alerte">Grille ennemie</span>
             </div>
             <div x-ref="scene" class="h-[60vh] min-h-[420px] w-full"></div>
@@ -22,6 +26,17 @@
 
         {{-- Panneau de contrôle --}}
         <aside class="panneau p-5 space-y-5 h-fit">
+            @if ($partie->mode === 'equipe')
+                {{-- Mode équipe : grille commune, on ne pose pas sur les navires des coéquipiers --}}
+                <div class="rounded-md border border-acier p-3 text-sm space-y-1">
+                    <div class="titre-section">Équipe {{ $moi->equipe }} · grille {{ $partie->taille_grille }}×{{ $partie->taille_grille }}</div>
+                    <p class="text-slate-400">Tes coéquipiers placent sur la même grille. Leurs navires validés sont en bleu.</p>
+                    <template x-for="j in allies.joueurs" :key="j.nom">
+                        <div class="flex justify-between"><span x-text="j.nom"></span>
+                            <span :class="j.valide ? 'text-radar' : 'text-slate-500'" x-text="j.valide ? '✓ placé' : 'en cours…'"></span></div>
+                    </template>
+                </div>
+            @endif
             <div>
                 <h2 class="titre-section">Étape</h2>
                 <p class="mt-1 text-lg" x-show="etape === 'navires'">Place tes navires sur ta grille.</p>
