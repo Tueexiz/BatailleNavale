@@ -13,6 +13,7 @@ Projet : application web de Bataille Navale avec progression, armurerie, séries
 - [[Temps réel avec Reverb]] : comment un tir arrive chez l'adversaire
 - [[Architecture du code]] : où se trouve quoi
 - [[Branches Git]]
+- [[Règle des caisses]] : décision sur qui ramasse les caisses
 - [[Questions ouvertes]]
 - [[Journal de bord]]
 

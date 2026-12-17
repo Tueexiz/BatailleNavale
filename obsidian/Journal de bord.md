@@ -23,3 +23,7 @@ Retour : [[00 - Accueil]]
 2. Maquette 08 : la partie (tirs, tours, états des cases)
 3. Boutique (04) et inventaire (05)
 4. Événement `TirEffectue` pour le 1v1 en ligne
+
+## 2026-12-17
+- **Décision** : les caisses posées sur la grille adverse sont ramassées par celui qui les a posées (seul à tirer sur cette grille) → [[Règle des caisses]]
+- Page Règles et écran de placement mis à jour

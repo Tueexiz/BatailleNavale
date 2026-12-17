@@ -18,7 +18,13 @@
 
         <section class="panneau p-6 space-y-2">
             <h2 class="titre-section">2. Les caisses bonus</h2>
-            <p>Pendant le placement de ta flotte, tu places aussi des caisses sur la grille adverse. Le joueur qui tire sur une case contenant une caisse gagne immédiatement de la monnaie et de l'XP en bonus.</p>
+            <p>Pendant le placement de ta flotte, tu caches aussi des caisses sur la grille adverse. Comme en bataille navale on ne tire que sur la grille adverse, <strong>ces caisses sont pour toi</strong> : quand tu tires sur une case où tu as posé une caisse, tu gagnes immédiatement de la monnaie et de l'XP.</p>
+            <ul class="list-disc ps-6 text-slate-300">
+                <li>Ton adversaire ne voit pas tes caisses.</li>
+                <li>Le tir compte quand même normalement : si un navire est sur la même case, il est touché <em>et</em> tu ramasses la caisse.</li>
+                <li>Astuce : place tes caisses là où tu comptes tirer de toute façon, pour ne pas gaspiller de tirs.</li>
+                <li>En équipe : la caisse revient au coéquipier qui tire dessus.</li>
+            </ul>
         </section>
 
         <section class="panneau p-6 space-y-2">
