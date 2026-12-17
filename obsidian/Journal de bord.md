@@ -43,6 +43,17 @@ Retour : [[00 - Accueil]]
 2. 1v1 en ligne avec Reverb (`TirEffectue`)
 3. Salon et amis
 
+### Boutique, inventaire et amis (2026-12-17)
+- Boutique (04) : catalogue en cartes, états verrouillée / trop chère / achetable, filtres Alpine, achat en transaction avec `lockForUpdate` → [[Boutique, inventaire et amis]]
+- Profil (05) en 3 onglets : statistiques et historique, inventaire (équiper / déséquiper), amis (demande, acceptation, refus, annulation, retrait)
+- Règles vérifiées côté serveur : niveau, monnaie, bateau compatible, exemplaire appartenant au joueur ; une demande croisée est acceptée directement
+- Navigation : liens Boutique et Profil ; « Paramètres du compte » garde la page Breeze
+- 62 tests OK (19 nouveaux)
+
+**Prochaines étapes**
+1. 1v1 en ligne avec Reverb (`TirEffectue`), salon (06)
+2. Présence des amis en temps réel
+
 ### Multijoueur (2026-12-17) → [[Salon et multijoueur]]
 - **Salon (maquette 06)** : créer en 1v1 ou NvN (2 à 16), code court, liste des salons ouverts, équipes, prêt, expulsion, transfert de l'hôte, compléter avec des IA, invitation par pseudo
 - **1v1 en ligne** : `TirEffectue` sur le canal privé `partie.{id}`, écran d'attente débloqué par `PartieDemarree`, indicateur « À toi de jouer » / « Tour de l'adversaire », abandon, écrans de fin adaptés (revanche au salon)
