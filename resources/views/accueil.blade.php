@@ -69,11 +69,11 @@
             </section>
 
             <section class="grid sm:grid-cols-2 gap-4">
-                <div class="panneau p-5 flex items-center justify-between opacity-50" title="Bientôt disponible">
+                <a href="{{ route('boutique') }}" class="panneau p-5 flex items-center justify-between hover:border-radar transition">
                     <span class="font-titre">Boutique · Armurerie</span>
-                    <span class="text-xs text-slate-400">bientôt</span>
-                </div>
-                <a href="{{ route('profile.edit') }}" class="panneau p-5 flex items-center justify-between hover:border-radar transition">
+                    <span class="text-radar">→</span>
+                </a>
+                <a href="{{ route('profil') }}" class="panneau p-5 flex items-center justify-between hover:border-radar transition">
                     <span class="font-titre">Profil · Inventaire</span>
                     <span class="text-radar">→</span>
                 </a>
@@ -92,7 +92,7 @@
                     </span>
                 </div>
             @empty
-                <p class="text-sm text-slate-400">Aucun ami pour l'instant. La gestion des amis arrive avec le profil.</p>
+                <p class="text-sm text-slate-400">Aucun ami pour l'instant. Ajoute-en depuis ton profil.</p>
             @endforelse
         </aside>
     </div>
