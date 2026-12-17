@@ -34,13 +34,18 @@ Créer la base `bataille_navale` dans MySQL, puis :
 php artisan migrate --seed
 ```
 
-Lancer (3 terminaux) :
+## Lancer le projet
+
+3 terminaux :
 
 ```bash
-php artisan serve
-npm run dev
-php artisan reverb:start
+php artisan serve          # le site : http://localhost:8000
+npm run dev                # Vite (JS / CSS)
+php artisan reverb:start   # serveur WebSocket pour le temps réel (salon, 1v1 en ligne, équipes)
 ```
+
+Pas besoin de `php artisan queue:work` : les événements temps réel sont envoyés immédiatement (`ShouldBroadcastNow`).
+Pour jouer en ligne en local, ouvrir deux navigateurs (ou une fenêtre privée), un par compte, puis **Multijoueur** → créer un salon → partager le code.
 
 Comptes de test : `Amiral` / `password` (niveau 5) et `Moussaillon` / `password`.
 

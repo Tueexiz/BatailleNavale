@@ -35,7 +35,8 @@ Pourquoi ? Sinon un joueur pourrait tricher en modifiant le JS (ex. « j'ai touc
 
 ## Qui joue ? (`participantActif`)
 `participants[(numero_tour - 1) % nombre de participants]`, triés par `ordre_tour`.
-Tour 1 → joueur, tour 2 → IA, tour 3 → joueur… Le même calcul marchera en équipe.
+Tour 1 → joueur, tour 2 → IA, tour 3 → joueur… Le même calcul marche en ligne et en équipe : seul l'`ordre_tour` fixé au lancement change (équipes alternées) → [[Salon et multijoueur]].
+Après chaque tir humain, `faireJouerLesIA()` fait jouer les IA tant que c'est leur tour (contre l'IA, ou en équipe complétée par des IA).
 
 ## L'IA : stratégie « chasse / cible »
 - **Cible** : elle a touché un navire pas encore coulé → elle tire sur les cases voisines. Si 2 touches sont alignées, elle continue dans cet axe.

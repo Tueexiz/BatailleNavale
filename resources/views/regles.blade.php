@@ -53,5 +53,17 @@
             </ul>
             <p class="text-slate-400 text-sm">Un tir dans l'eau remet la série à zéro.</p>
         </section>
+
+        <section class="panneau p-6 space-y-2">
+            <h2 class="titre-section">6. En ligne et en équipe</h2>
+            <p>Crée un salon (1v1 ou équipes de 2v2 à 16v16), partage son code, mets-toi prêt : l'hôte lance la partie.</p>
+            <ul class="list-disc ps-6 text-slate-300">
+                <li>Personne ne peut tirer tant que <strong>tous</strong> les joueurs n'ont pas validé leur placement.</li>
+                <li>Chaque équipe a <strong>une grande grille commune</strong> : chaque joueur y place sa propre flotte, sans chevaucher celles de ses coéquipiers. La grille grandit avec l'équipe : 10×10 en 1v1, 15×15 en 2v2… 40×40 en 16v16.</li>
+                <li>Les équipes jouent <strong>à tour de rôle</strong>, un joueur à la fois : équipe 1 joueur 1, équipe 2 joueur 1, équipe 1 joueur 2…</li>
+                <li>Si ta flotte est coulée, tu <strong>continues de tirer</strong> à ton tour pour aider ton équipe (mais tu perds tes armes spéciales).</li>
+                <li>L'équipe qui coule <strong>toutes</strong> les flottes adverses gagne. Abandonner fait perdre toute son équipe.</li>
+            </ul>
+        </section>
     </div>
 </x-app-layout>
