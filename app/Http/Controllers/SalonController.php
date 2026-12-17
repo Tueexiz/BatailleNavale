@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Events\InvitationSalon;
+use App\Events\PartieLancee;
+use App\Events\SalonMisAJour;
+use App\Jeu\MoteurDeJeu;
+use App\Models\Salon;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * Salon multijoueur (maquette 06).
+ *
+ * Chaque action qui change le salon se termine par SalonMisAJour::diffuser($salon) :
+ * tous les membres reçoivent le nouvel état par Reverb, sans recharger la page.
+ * Les actions de la page du salon sont appelées en AJAX (axios) et renvoient du JSON.
+ */
+class SalonController extends Controller
+{
+    /** GET /salons : créer un salon, rejoindre par code, liste des salons ouverts. */
+    public function index(Request $request): View
+    {
+        $moi = $request->user();
+
+        return view('salons.index', [
+            // Les salons ouverts où il reste de la place (tous les salons sont publics : la table n'a pas de colonne "privé")
+            'salonsOuverts' => Salon::where('statut', 'ouvert')->with('hote')->withCount('membres')->latest()->get()
+                ->filter(fn (Salon $s) => $s->membres_count < 2 * $s->taille_equipe),
+            // Le salon où je suis déjà, pour y retourner
+            'monSalon' => Salon::where('statut', '!=', 'ferme')
+                ->whereHas('membres', fn ($q) => $q->where('users.id', $moi->id))->first(),
+        ]);
+    }
+
+    /** POST /salons : créer un salon (mode 1v1 ou équipes NvN). */
+    public function creer(Request $request): RedirectResponse
+    {
+        $donnees = $request->validate(['taille_equipe' => ['required', 'integer', 'between:1,16']]);
+
+        $salon = Salon::creerPar($request->user(), (int) $donnees['taille_equipe']);
+
+        return redirect()->route('salons.show', $salon);
+    }
+
+    /** POST /salons/rejoindre : rejoindre avec un code. */
+    public function rejoindreParCode(Request $request): RedirectResponse
+    {
+        $donnees = $request->validate(['code' => ['required', 'string', 'max:8']]);
+        $salon = Salon::where('code', strtoupper(trim($donnees['code'])))->first();
+
+        if (! $salon || $salon->statut === 'ferme') {
+            throw ValidationException::withMessages(['code' => 'Aucun salon ouvert avec ce code.']);
+        }
+
+        return $this->rejoindre($request, $salon);
+    }
+
+    /** POST /salons/{salon}/rejoindre : depuis la liste des salons ouverts. */
+    public function rejoindre(Request $request, Salon $salon): RedirectResponse
+    {
+        $salon->ajouterMembre($request->user());
+        SalonMisAJour::diffuser($salon);
+
+        return redirect()->route('salons.show', $salon);
+    }
+
+    /** GET /salons/{salon} : la page du salon. */
+    public function show(Request $request, Salon $salon): View|RedirectResponse
+    {
+        if (! $salon->aPourMembre($request->user())) {
+            return redirect()->route('salons.index')->withErrors(['code' => 'Tu ne fais pas partie de ce salon. Rejoins-le avec son code.']);
+        }
+        if ($salon->statut === 'ouvert') {
+            Salon::changerPresence([$request->user()->id], 'en_salon');
+        }
+
+        return view('salons.show', ['salon' => $salon, 'etat' => $salon->etat()]);
+    }
+
+    /** GET /salons/{salon}/etat (JSON) : pour se resynchroniser. */
+    public function etat(Request $request, Salon $salon): JsonResponse
+    {
+        $this->verifierMembre($request, $salon);
+
+        return response()->json($salon->etat());
+    }
+
+    /** POST /salons/{salon}/quitter. Si l'hôte part, un autre membre devient hôte. */
+    public function quitter(Request $request, Salon $salon): RedirectResponse
+    {
+        $salon->retirerMembre($request->user());
+        SalonMisAJour::diffuser($salon);
+
+        return redirect()->route('salons.index');
+    }
+
+    /** POST /salons/{salon}/equipe : passer dans l'autre équipe. */
+    public function changerEquipe(Request $request, Salon $salon): JsonResponse
+    {
+        $this->verifierMembre($request, $salon);
+        $this->verifierOuvert($salon);
+
+        $salon->changerEquipe($request->user());
+
+        return $this->repondre($salon);
+    }
+
+    /** POST /salons/{salon}/pret : je suis prêt / je ne le suis plus. */
+    public function basculerPret(Request $request, Salon $salon): JsonResponse
+    {
+        $this->verifierMembre($request, $salon);
+        $this->verifierOuvert($salon);
+
+        $salon->basculerPret($request->user());
+
+        return $this->repondre($salon);
+    }
+
+    /** POST /salons/{salon}/expulser/{membre} : réservé à l'hôte. */
+    public function expulser(Request $request, Salon $salon, User $membre): JsonResponse
+    {
+        $this->verifierHote($request, $salon);
+        if ($membre->id === $request->user()->id) {
+            throw ValidationException::withMessages(['membre' => 'Tu ne peux pas t\'expulser toi-même : quitte le salon.']);
+        }
+
+        $salon->retirerMembre($membre);
+
+        return $this->repondre($salon);
+    }
+
+    /** POST /salons/{salon}/inviter : envoie une invitation à un joueur, par son pseudo. */
+    public function inviter(Request $request, Salon $salon): JsonResponse
+    {
+        $this->verifierMembre($request, $salon);
+        $donnees = $request->validate(['pseudo' => ['required', 'string', 'max:30']]);
+
+        $invite = User::where('pseudo', $donnees['pseudo'])->first();
+        if (! $invite) {
+            throw ValidationException::withMessages(['pseudo' => 'Aucun joueur avec ce pseudo.']);
+        }
+        if ($salon->aPourMembre($invite)) {
+            throw ValidationException::withMessages(['pseudo' => "{$invite->pseudo} est déjà dans le salon."]);
+        }
+
+        InvitationSalon::diffuser($salon, $request->user(), $invite);
+
+        return response()->json(['message' => "Invitation envoyée à {$invite->pseudo}. S'il n'est pas connecté, donne-lui le code {$salon->code}."]);
+    }
+
+    /** POST /salons/{salon}/lancer : l'hôte lance la partie (option : compléter avec des IA). */
+    public function lancer(Request $request, Salon $salon): JsonResponse
+    {
+        $this->verifierHote($request, $salon);
+        $avecIa = $request->boolean('completer_ia');
+
+        if ($raison = $salon->raisonBlocageLancement($avecIa)) {
+            throw ValidationException::withMessages(['lancement' => $raison]);
+        }
+
+        $partie = MoteurDeJeu::creerPartieDepuisSalon($salon, $avecIa);
+
+        // Tout le monde part vers le placement (l'hôte aussi, avec la réponse JSON)
+        PartieLancee::diffuser($salon, $partie);
+
+        return response()->json(['url' => route('parties.placement', $partie)]);
+    }
+
+    /* --------------------------------------------------------------------- */
+
+    /** Diffuse le nouvel état à tous les membres, et le renvoie aussi en réponse. */
+    private function repondre(Salon $salon): JsonResponse
+    {
+        SalonMisAJour::diffuser($salon);
+
+        return response()->json($salon->etat());
+    }
+
+    private function verifierMembre(Request $request, Salon $salon): void
+    {
+        abort_unless($salon->aPourMembre($request->user()), 403, 'Tu ne fais pas partie de ce salon.');
+    }
+
+    private function verifierHote(Request $request, Salon $salon): void
+    {
+        abort_unless($salon->estHote($request->user()), 403, 'Seul l\'hôte peut faire ça.');
+    }
+
+    private function verifierOuvert(Salon $salon): void
+    {
+        if ($salon->statut !== 'ouvert') {
+            throw ValidationException::withMessages(['salon' => 'La partie est déjà lancée.']);
+        }
+    }
+}

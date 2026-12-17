@@ -30,5 +30,8 @@
                 {{ $slot }}
             </main>
         </div>
+
+        {{-- Invitations à un salon reçues en direct --}}
+        @include('salons.partials.invitations')
     </body>
 </html>
