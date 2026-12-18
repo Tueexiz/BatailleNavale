@@ -39,11 +39,15 @@
 
             {{-- Boutons de jeu --}}
             <section class="grid sm:grid-cols-2 gap-4">
-                <a href="{{ route('jeu.placement') }}" class="panneau group p-6 hover:border-radar transition">
-                    <div class="titre-section">1v1</div>
-                    <div class="font-titre text-2xl mt-1 group-hover:text-radar">Contre l'IA</div>
-                    <p class="text-sm text-slate-400 mt-2">Entraîne-toi contre l'ordinateur.</p>
-                </a>
+                {{-- Un formulaire POST, car cliquer CRÉE une partie en base --}}
+                <form method="POST" action="{{ route('parties.ia') }}">
+                    @csrf
+                    <button class="panneau group p-6 hover:border-radar transition w-full h-full text-left">
+                        <div class="titre-section">1v1</div>
+                        <div class="font-titre text-2xl mt-1 group-hover:text-radar">Contre l'IA</div>
+                        <p class="text-sm text-slate-400 mt-2">Entraîne-toi contre l'ordinateur.</p>
+                    </button>
+                </form>
 
                 <div class="panneau p-6 opacity-50 cursor-not-allowed" title="Bientôt disponible">
                     <div class="titre-section">1v1</div>

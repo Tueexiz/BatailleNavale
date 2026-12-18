@@ -7,6 +7,8 @@ Retour : [[00 - Accueil]]
 
 ```
 app/
+  Jeu/                                      règles du jeu → [[Moteur de jeu et IA]]
+  Http/Controllers/PartieController.php    parties (maquettes 07 à 10)
   Http/Controllers/AccueilController.php   menu principal (maquette 03)
   Http/Requests/Auth/LoginRequest.php       connexion par pseudo OU email
   Models/                                   1 modèle par entité du [[MCD]]
@@ -23,6 +25,9 @@ resources/
     accueil.blade.php                           maquette 03
     regles.blade.php
     jeu/placement.blade.php                     maquette 07
+    jeu/partie.blade.php                        maquette 08
+    jeu/victoire.blade.php, defaite.blade.php   maquettes 09 et 10
+    jeu/partials/                               morceaux communs (gains, stat)
     layouts/                                    gabarits app / guest / navigation
 routes/web.php                              toutes les pages
 tailwind.config.js                          charte graphique (couleurs abysse, coque, radar, or…)

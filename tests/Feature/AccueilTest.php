@@ -36,10 +36,16 @@ class AccueilTest extends TestCase
         $this->assertAuthenticatedAs($joueur);
     }
 
-    public function test_la_page_de_placement_s_affiche(): void
+    public function test_contre_l_ia_mene_a_la_page_de_placement(): void
     {
-        $this->actingAs(User::factory()->create())->get('/partie/placement')
+        $this->seed(\Database\Seeders\CatalogueSeeder::class);
+        $joueur = User::factory()->create();
+
+        $redirection = $this->actingAs($joueur)->post('/parties/ia')->headers->get('Location');
+
+        $this->get($redirection)
             ->assertOk()
-            ->assertSee('x-data="placement(10)"', false);
+            ->assertSee('x-data="placement(', false)
+            ->assertSee('Porte-avions', false);
     }
 }

@@ -17,3 +17,4 @@ Une branche → une Pull Request → relecture → merge dans `main`.
 |---|---|---|
 | `feature/mcd` | #1 | MCD draw.io + MLD |
 | `feature/socle-laravel` | #2 | Laravel, auth, modèles, Reverb, placement 3D, notes Obsidian |
+| `feature/partie-ia` | #3 | Moteur de jeu, IA, bataille 3D, victoire/défaite (part de `feature/socle-laravel`) |

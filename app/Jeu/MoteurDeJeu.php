@@ -1,0 +1,485 @@
+<?php
+
+namespace App\Jeu;
+
+use App\Models\Caisse;
+use App\Models\ExemplaireArme;
+use App\Models\Navire;
+use App\Models\Participant;
+use App\Models\Partie;
+use App\Models\Serie;
+use App\Models\SerieDeclenchee;
+use App\Models\Tir;
+use App\Models\TypeBateau;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Le MOTEUR DE JEU : toutes les règles d'une partie, côté serveur.
+ * Le navigateur ne fait qu'afficher ; c'est ici qu'on décide si un tir
+ * est autorisé, ce qu'il touche, et qui a gagné.
+ */
+class MoteurDeJeu
+{
+    // Récompenses (premier équilibrage)
+    public const CAISSE_MONNAIE = 50;
+    public const CAISSE_XP = 30;
+    public const VICTOIRE = ['xp' => 200, 'monnaie' => 150, 'xp_par_touche' => 10];
+    public const DEFAITE = ['xp' => 50, 'monnaie' => 40, 'xp_par_touche' => 5];
+
+    public function __construct(private Partie $partie)
+    {
+    }
+
+    /* =====================================================================
+     * 1. CRÉATION ET PLACEMENT
+     * ===================================================================== */
+
+    /** Crée une partie 1v1 contre l'IA. L'IA place sa flotte tout de suite. */
+    public static function creerPartieContreIA(User $joueur): Partie
+    {
+        return DB::transaction(function () use ($joueur) {
+            $partie = Partie::create(['mode' => 'ia', 'taille_grille' => 10, 'statut' => 'placement']);
+
+            $partie->participants()->create([
+                'user_id' => $joueur->id,
+                'equipe' => 1,
+                'ordre_tour' => 0,
+                // On retient le niveau de départ pour l'écran de fin
+                'effets' => ['niveau_depart' => $joueur->niveau],
+            ]);
+            $ia = $partie->participants()->create(['equipe' => 2, 'est_ia' => true, 'ordre_tour' => 1]);
+
+            (new self($partie))->validerPlacement(
+                $ia,
+                Placement::flotteAleatoire(TypeBateau::orderBy('id')->get(), $partie->taille_grille),
+                Placement::caissesAleatoires($partie->taille_grille),
+            );
+
+            return $partie;
+        });
+    }
+
+    /** Enregistre la flotte et les caisses d'un participant. */
+    public function validerPlacement(Participant $participant, array $navires, array $caisses): void
+    {
+        if ($this->partie->statut !== 'placement' || $participant->placement_valide) {
+            throw ValidationException::withMessages(['placement' => 'Le placement est déjà validé.']);
+        }
+
+        Placement::verifier($navires, $caisses, $this->partie->taille_grille, TypeBateau::all());
+
+        DB::transaction(function () use ($participant, $navires, $caisses) {
+            foreach ($navires as $navire) {
+                $participant->navires()->create([
+                    'type_bateau_id' => $navire['type_bateau_id'],
+                    'x' => $navire['x'],
+                    'y' => $navire['y'],
+                    'orientation' => $navire['orientation'],
+                    // EMBARQUER : l'arme que le joueur a équipée sur ce type de bateau
+                    'exemplaire_arme_id' => $participant->user_id
+                        ? ExemplaireArme::where('user_id', $participant->user_id)
+                            ->where('type_bateau_equipe_id', $navire['type_bateau_id'])->value('id')
+                        : null,
+                ]);
+            }
+
+            foreach ($caisses as $caisse) {
+                $participant->caissesPosees()->create([
+                    'equipe_cible' => $this->equipeAdverse($participant),
+                    'x' => $caisse['x'],
+                    'y' => $caisse['y'],
+                    'gain_monnaie' => self::CAISSE_MONNAIE,
+                    'gain_xp' => self::CAISSE_XP,
+                ]);
+            }
+
+            $participant->update(['placement_valide' => true]);
+
+            // Quand tout le monde a validé, la partie commence
+            if ($this->partie->participants()->where('placement_valide', false)->doesntExist()) {
+                $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now()]);
+            }
+        });
+    }
+
+    /* =====================================================================
+     * 2. TOURS
+     * ===================================================================== */
+
+    /** À qui de jouer ? Chacun son tour, dans l'ordre de "ordre_tour". */
+    public function participantActif(): Participant
+    {
+        $participants = $this->partie->participants()->orderBy('ordre_tour')->get();
+
+        return $participants[($this->partie->numero_tour - 1) % $participants->count()];
+    }
+
+    public function equipeAdverse(Participant $participant): int
+    {
+        return $participant->equipe === 1 ? 2 : 1;
+    }
+
+    /* =====================================================================
+     * 3. TIRS
+     * ===================================================================== */
+
+    /**
+     * Le joueur tire sur (x, y). Ensuite, si c'est au tour de l'IA, elle joue.
+     * Renvoie la liste des événements (pour l'affichage et les animations).
+     */
+    public function jouerTour(Participant $joueur, int $x, int $y): array
+    {
+        return DB::transaction(function () use ($joueur, $x, $y) {
+            // On verrouille la partie : deux clics rapides ne peuvent pas jouer deux fois
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+
+            $evenements = $this->tirer($joueur, $x, $y);
+
+            // Tant que c'est au tour de l'IA, elle joue
+            while ($this->partie->statut === 'en_cours' && $this->participantActif()->est_ia) {
+                $ia = $this->participantActif();
+                [$iaX, $iaY] = IntelligenceArtificielle::choisirCase($ia, $this);
+                $evenements = array_merge($evenements, $this->tirer($ia, $iaX, $iaY));
+            }
+
+            return $evenements;
+        });
+    }
+
+    /** Un tir (normal ou arme spéciale) d'un participant. */
+    public function tirer(Participant $tireur, int $x, int $y): array
+    {
+        $taille = $this->partie->taille_grille;
+        $cible = $this->equipeAdverse($tireur);
+
+        // --- Vérifications : on ne fait jamais confiance au navigateur ---
+        if ($this->partie->statut !== 'en_cours') {
+            throw ValidationException::withMessages(['tir' => 'La partie n\'est pas en cours.']);
+        }
+        if ($this->participantActif()->id !== $tireur->id) {
+            throw ValidationException::withMessages(['tir' => 'Ce n\'est pas ton tour.']);
+        }
+        if (! Placement::dansLaGrille($x, $y, $taille)) {
+            throw ValidationException::withMessages(['tir' => 'Case hors de la grille.']);
+        }
+        $dejaVisees = $this->casesVisees($tireur->equipe);
+        if (isset($dejaVisees["$x,$y"])) {
+            throw ValidationException::withMessages(['tir' => 'Case déjà visée.']);
+        }
+
+        $evenements = [];
+        $navireArme = $this->armePrete($tireur);
+
+        if ($navireArme) {
+            // --- Arme spéciale : elle se déclenche automatiquement ---
+            $arme = $navireArme->exemplaireArme->arme;
+            $effet = $arme->effet === 'torpille'
+                ? ['tirs' => [$this->trajectoireTorpille($cible, $x, $y, $dejaVisees)], 'revele' => [], 'bonus' => 0]
+                : ArmesSpeciales::cases($arme->effet, $x, $y, $taille);
+
+            $navireArme->update(['compteur_recharge' => 0]);
+            $evenements[] = ['type' => 'arme', 'equipe' => $tireur->equipe, 'nom' => $arme->nom, 'navire' => $navireArme->typeBateau->nom];
+            $typeTir = 'arme';
+            $armeId = $arme->id;
+        } else {
+            $effet = ['tirs' => [[$x, $y]], 'revele' => [], 'bonus' => 0];
+            $typeTir = 'normal';
+            $armeId = null;
+            $this->rechargerArmes($tireur);
+        }
+
+        // --- Les tirs ---
+        $reussi = false;
+        foreach ($effet['tirs'] as [$tx, $ty]) {
+            if (isset($dejaVisees["$tx,$ty"])) {
+                continue; // une arme ne retire pas sur une case déjà visée
+            }
+            $dejaVisees["$tx,$ty"] = true;
+            $evenement = $this->tirerCase($tireur, $cible, $tx, $ty, $typeTir, $armeId);
+            $evenements[] = $evenement;
+            // Toucher un navire OU ramasser une caisse ne casse pas la série
+            $reussi = $reussi || $evenement['resultat'] !== 'rate';
+        }
+
+        // --- Révélations (sonar, fusée éclairante) ---
+        if ($effet['revele']) {
+            $this->reveler($tireur, $cible, $effet['revele']);
+            $evenements[] = ['type' => 'revelation', 'equipe' => $tireur->equipe, 'cases' => $effet['revele']];
+        }
+        if ($effet['bonus']) {
+            $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') + $effet['bonus']);
+        }
+
+        // --- Série de tirs (une action = un maillon de la série, même avec une arme) ---
+        if ($reussi) {
+            $tireur->serie_en_cours++;
+            $tireur->meilleure_serie = max($tireur->meilleure_serie, $tireur->serie_en_cours);
+            if (! $tireur->est_ia) {
+                $evenements = array_merge($evenements, $this->verifierSeries($tireur, $cible));
+            }
+        } else {
+            $tireur->serie_en_cours = 0;
+        }
+        $tireur->save();
+
+        // --- Fin de partie ? ---
+        if ($this->flotteCoulee($cible)) {
+            $this->terminer($tireur->equipe);
+            $evenements[] = ['type' => 'fin', 'equipe_gagnante' => $tireur->equipe];
+
+            return $evenements;
+        }
+
+        // --- Tour suivant (sauf s'il reste des tirs bonus) ---
+        if ($tireur->effet('tirs_bonus') > 0) {
+            $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') - 1);
+            $tireur->save();
+            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'restants' => $tireur->effet('tirs_bonus')];
+        } else {
+            $this->partie->increment('numero_tour');
+        }
+
+        return $evenements;
+    }
+
+    /** Résout un tir sur une seule case : eau, navire, caisse. */
+    private function tirerCase(Participant $tireur, int $cible, int $x, int $y, string $typeTir, ?int $armeId): array
+    {
+        $navire = $this->navireEn($cible, $x, $y);
+        $caisse = Caisse::where('equipe_cible', $cible)->where('x', $x)->where('y', $y)
+            ->whereNull('recupere_par_id')
+            // Une caisse ne se ramasse que par l'équipe qui l'a posée (cf. règle des caisses)
+            ->whereHas('poseur', fn ($q) => $q->where('equipe', $tireur->equipe))
+            ->first();
+
+        $resultat = $navire ? 'touche' : ($caisse ? 'caisse' : 'rate');
+
+        $tir = $tireur->tirs()->create([
+            'navire_touche_id' => $navire?->id,
+            'arme_id' => $armeId,
+            'equipe_cible' => $cible,
+            'x' => $x,
+            'y' => $y,
+            'resultat' => $resultat,
+            'type_tir' => $typeTir,
+            'numero_tour' => $this->partie->numero_tour,
+        ]);
+
+        $evenement = ['type' => 'tir', 'equipe' => $tireur->equipe, 'x' => $x, 'y' => $y, 'resultat' => $resultat, 'caisse' => (bool) $caisse];
+
+        // Statistiques : chaque case visée compte comme un tir (la précision reste <= 100 %)
+        $tireur->nb_tirs++;
+
+        if ($navire) {
+            $tireur->nb_touches++;
+            // Coulé quand toutes ses cases ont été touchées
+            if (Tir::where('navire_touche_id', $navire->id)->count() >= $navire->typeBateau->taille) {
+                $navire->update(['est_coule' => true]);
+                $tir->update(['resultat' => 'coule']);
+                $evenement['resultat'] = 'coule';
+                $evenement['navire'] = self::decrireNavire($navire);
+            }
+        }
+
+        if ($caisse) {
+            $this->ramasserCaisse($tireur, $caisse);
+        }
+
+        return $evenement;
+    }
+
+    /** Les gains d'une caisse sont donnés IMMÉDIATEMENT (cahier des charges). */
+    private function ramasserCaisse(Participant $tireur, Caisse $caisse): void
+    {
+        $caisse->update(['recupere_par_id' => $tireur->id]);
+        $tireur->monnaie_gagnee += $caisse->gain_monnaie;
+        $tireur->xp_gagne += $caisse->gain_xp;
+
+        if ($tireur->user) {
+            $tireur->user->increment('monnaie', $caisse->gain_monnaie);
+            $tireur->user->gagnerXp($caisse->gain_xp);
+        }
+    }
+
+    /* =====================================================================
+     * 4. ARMES SPÉCIALES (recharge par décompte de tirs normaux)
+     * ===================================================================== */
+
+    /** Le premier navire (encore à flot) dont l'arme est chargée. */
+    public function armePrete(Participant $participant): ?Navire
+    {
+        return $participant->navires()->with('exemplaireArme.arme', 'typeBateau')
+            ->where('est_coule', false)->whereNotNull('exemplaire_arme_id')->orderBy('id')->get()
+            ->first(fn (Navire $n) => $n->compteur_recharge >= $n->exemplaireArme->arme->recharge_tirs);
+    }
+
+    /** Chaque tir normal fait avancer le compteur des armes des navires à flot. */
+    private function rechargerArmes(Participant $participant): void
+    {
+        $participant->navires()->with('exemplaireArme.arme')
+            ->where('est_coule', false)->whereNotNull('exemplaire_arme_id')->get()
+            ->each(function (Navire $n) {
+                if ($n->compteur_recharge < $n->exemplaireArme->arme->recharge_tirs) {
+                    $n->increment('compteur_recharge');
+                }
+            });
+    }
+
+    /** La torpille part du bord gauche sur la ligne visée et touche le premier navire. */
+    private function trajectoireTorpille(int $cible, int $x, int $y, array $dejaVisees): array
+    {
+        for ($cx = 0; $cx < $this->partie->taille_grille; $cx++) {
+            if (! isset($dejaVisees["$cx,$y"]) && $this->navireEn($cible, $cx, $y)) {
+                return [$cx, $y];
+            }
+        }
+
+        return [$x, $y]; // aucun navire sur la ligne : tir normal sur la case visée
+    }
+
+    /* =====================================================================
+     * 5. SÉRIES DE TIRS (scorestreaks)
+     * ===================================================================== */
+
+    private function verifierSeries(Participant $tireur, int $cible): array
+    {
+        $evenements = [];
+
+        foreach (Serie::where('tirs_requis', $tireur->serie_en_cours)->get() as $serie) {
+            SerieDeclenchee::create([
+                'participant_id' => $tireur->id,
+                'serie_id' => $serie->id,
+                'numero_tour' => $this->partie->numero_tour,
+            ]);
+            $evenement = ['type' => 'serie', 'equipe' => $tireur->equipe, 'nom' => $serie->nom, 'description' => $serie->description];
+
+            switch ($serie->effet) {
+                case 'revele_3x3': // Éclaireurs : une zone 3×3 au hasard parmi les cases pas encore visées
+                    $libres = $this->casesLibres($tireur->equipe);
+                    if (! $libres) {
+                        break;
+                    }
+                    [$cx, $cy] = $libres[array_rand($libres)];
+                    $zone = array_values(array_filter(ArmesSpeciales::zone($cx, $cy, 1), fn ($c) => Placement::dansLaGrille($c[0], $c[1], $this->partie->taille_grille)));
+                    $this->reveler($tireur, $cible, $zone);
+                    $evenement['cases'] = $zone;
+                    break;
+
+                case 'tir_triple': // Barrage : 3 tirs gratuits
+                    $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') + 3);
+                    break;
+
+                case 'brouillage': // Brouillage radar : l'adversaire tire "à l'aveugle" 2 fois
+                case 'chrono_reduit': // Pression : contre l'IA, elle tire dans la précipitation 3 fois
+                    $duree = $serie->effet === 'brouillage' ? 2 : 3;
+                    $this->partie->participants()->where('equipe', $cible)->get()
+                        ->each(function (Participant $adversaire) use ($duree, $serie) {
+                            $cle = $adversaire->est_ia ? 'ia_aveugle' : $serie->effet;
+                            $adversaire->definirEffet($cle, $adversaire->effet($cle) + $duree);
+                            $adversaire->save();
+                        });
+                    break;
+            }
+
+            $evenements[] = $evenement;
+        }
+
+        return $evenements;
+    }
+
+    /* =====================================================================
+     * 6. FIN DE PARTIE
+     * ===================================================================== */
+
+    private function flotteCoulee(int $equipe): bool
+    {
+        return Navire::whereHas('participant', fn ($q) => $q->where('partie_id', $this->partie->id)->where('equipe', $equipe))
+            ->where('est_coule', false)->doesntExist();
+    }
+
+    private function terminer(int $equipeGagnante): void
+    {
+        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now()]);
+
+        foreach ($this->partie->participants()->whereNotNull('user_id')->with('user')->get() as $participant) {
+            $bareme = $participant->equipe === $equipeGagnante ? self::VICTOIRE : self::DEFAITE;
+            $xp = $bareme['xp'] + $bareme['xp_par_touche'] * $participant->nb_touches;
+
+            $participant->increment('xp_gagne', $xp);
+            $participant->increment('monnaie_gagnee', $bareme['monnaie']);
+            $participant->user->increment('monnaie', $bareme['monnaie']);
+            $participant->user->gagnerXp($xp);
+        }
+    }
+
+    /* =====================================================================
+     * 7. OUTILS
+     * ===================================================================== */
+
+    /** Navires d'une équipe, avec la liste de leurs cases (mis en cache pour la requête). */
+    private array $cacheNavires = [];
+
+    public function navires(int $equipe): Collection
+    {
+        return $this->cacheNavires[$equipe] ??= Navire::with('typeBateau', 'exemplaireArme.arme')
+            ->whereHas('participant', fn ($q) => $q->where('partie_id', $this->partie->id)->where('equipe', $equipe))
+            ->get();
+    }
+
+    public function navireEn(int $equipe, int $x, int $y): ?Navire
+    {
+        return $this->navires($equipe)->first(fn (Navire $n) => in_array([$x, $y], $n->cases()));
+    }
+
+    /** Cases déjà visées PAR une équipe : ["x,y" => true]. */
+    public function casesVisees(int $equipeTireur): array
+    {
+        return Tir::whereHas('participant', fn ($q) => $q->where('partie_id', $this->partie->id)->where('equipe', $equipeTireur))
+            ->get(['x', 'y'])->mapWithKeys(fn ($t) => ["{$t->x},{$t->y}" => true])->all();
+    }
+
+    /** Cases pas encore visées par une équipe : [[x, y], ...]. */
+    public function casesLibres(int $equipeTireur): array
+    {
+        $visees = $this->casesVisees($equipeTireur);
+        $libres = [];
+        for ($y = 0; $y < $this->partie->taille_grille; $y++) {
+            for ($x = 0; $x < $this->partie->taille_grille; $x++) {
+                if (! isset($visees["$x,$y"])) {
+                    $libres[] = [$x, $y];
+                }
+            }
+        }
+
+        return $libres;
+    }
+
+    /** Mémorise des cases révélées (présence d'un navire ou non) pour ce participant. */
+    private function reveler(Participant $participant, int $cible, array $cases): void
+    {
+        $revelees = $participant->effet('revelees', []);
+        foreach ($cases as [$x, $y]) {
+            $revelees["$x,$y"] = ['x' => $x, 'y' => $y, 'occupe' => (bool) $this->navireEn($cible, $x, $y)];
+        }
+        $participant->definirEffet('revelees', $revelees);
+    }
+
+    public static function decrireNavire(Navire $navire): array
+    {
+        return [
+            'nom' => $navire->typeBateau->nom,
+            'taille' => $navire->typeBateau->taille,
+            'x' => $navire->x,
+            'y' => $navire->y,
+            'orientation' => $navire->orientation,
+        ];
+    }
+
+    public function partie(): Partie
+    {
+        return $this->partie;
+    }
+}

@@ -20,6 +20,9 @@ Retour : [[00 - Accueil]]
 ## Lancer en local
 `php artisan reverb:start` (port 8080), en plus de `php artisan serve` et `npm run dev`
 
+## Contre l'IA : pas besoin de WebSocket
+L'IA joue **dans la même requête HTTP** que le joueur, et la réponse contient déjà son tir. Reverb servira pour le **1v1 en ligne**, où l'adversaire est dans un autre navigateur.
+
 ## À faire
-- [ ] Événement `TirEffectue` + canal privé `partie.{id}`
+- [ ] Événement `TirEffectue` + canal privé `partie.{id}`, déclenché dans `MoteurDeJeu::jouerTour` (le moteur renvoie déjà la liste des événements à diffuser)
 - [ ] Autorisation du canal : seuls les participants de la partie
