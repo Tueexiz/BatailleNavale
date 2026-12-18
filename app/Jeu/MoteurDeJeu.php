@@ -81,6 +81,8 @@ class MoteurDeJeu
                 'mode' => $salon->taille_equipe === 1 ? 'joueur' : 'equipe',
                 'taille_grille' => Partie::tailleGrillePour($salon->taille_equipe),
                 'statut' => 'placement',
+                // Chrono de placement : passé cette heure, placement automatique (cf. placementExpire)
+                'fin_placement_at' => now()->addSeconds(config('jeu.chrono.duree_placement')),
             ]);
 
             // Les joueurs de chaque équipe, dans l'ordre d'arrivée dans le salon (null = une IA)
@@ -184,7 +186,7 @@ class MoteurDeJeu
 
             // Quand tout le monde a validé, la partie commence
             if ($this->partie->participants()->where('placement_valide', false)->doesntExist()) {
-                $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now()]);
+                $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now(), 'fin_placement_at' => null]);
                 // Point de départ du « signe de vie » : le placement a pu durer plus d'une minute
                 $this->partie->participants()->where('est_ia', false)->update(['derniere_activite_at' => now()]);
 
@@ -196,6 +198,51 @@ class MoteurDeJeu
             }
 
             return [];
+        });
+    }
+
+    /**
+     * Le CHRONO DE PLACEMENT est écoulé : chaque joueur qui n'a pas validé reçoit
+     * une flotte et des caisses au hasard (valides, sans chevaucher ses coéquipiers),
+     * puis la partie démarre (validerPlacement s'en charge quand le dernier est placé).
+     *
+     * Même principe que tempsEcoule() : le SERVEUR vérifie l'heure, et le verrou
+     * (lockForUpdate) rend l'appel IDEMPOTENT. Si deux navigateurs appellent en même
+     * temps, le 2e attend, relit la partie, voit qu'elle n'est plus en placement → refus.
+     *
+     * Renvoie ['places' => participants placés automatiquement, 'evenements' => tirs des IA].
+     */
+    public function placementExpire(): array
+    {
+        return DB::transaction(function () {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+
+            if ($this->partie->statut !== 'placement' || $this->partie->fin_placement_at === null) {
+                throw ValidationException::withMessages(['chrono' => 'Pas de chrono de placement dans cette partie.']);
+            }
+            if (now()->lessThan($this->partie->fin_placement_at)) {
+                throw ValidationException::withMessages(['chrono' => 'Le temps de placement n\'est pas encore écoulé.']);
+            }
+
+            $places = [];
+            $evenements = [];
+            $types = TypeBateau::orderBy('id')->get();
+            foreach ($this->partie->participants()->where('placement_valide', false)->orderBy('ordre_tour')->get() as $retardataire) {
+                // Pour l'écran de bataille : « ta flotte a été placée automatiquement »
+                $retardataire->definirEffet('placement_auto', true);
+                $retardataire->save();
+
+                // Mêmes outils que l'IA : on évite les navires et les caisses des coéquipiers
+                $evenements = $this->validerPlacement(
+                    $retardataire,
+                    Placement::flotteAleatoire($types, $this->partie->taille_grille, $this->casesDesNaviresDeLEquipe($retardataire->equipe)),
+                    Placement::caissesAleatoires($this->partie->taille_grille, $this->caissesDeLEquipe($retardataire->equipe)),
+                );
+                $places[] = $retardataire;
+            }
+
+            // Le dernier placement a démarré la partie (et lancé le chrono du premier tour)
+            return ['places' => $places, 'evenements' => $evenements];
         });
     }
 
@@ -302,6 +349,11 @@ class MoteurDeJeu
         // Brouillage radar terminé : on révèle les résultats masqués
         if ($actif->effet('brouillage') === 0 && $actif->effet('tirs_brouilles', [])) {
             $actif->definirEffet('tirs_brouilles', []);
+            // ... et les cases révélées pendant le brouillage
+            $actif->definirEffet('revelees', array_map(
+                fn (array $case) => array_diff_key($case, ['brouille' => true]),
+                $actif->effet('revelees', []),
+            ));
         }
         $actif->save();
 
@@ -432,8 +484,8 @@ class MoteurDeJeu
 
         // --- Révélations (sonar, fusée éclairante) ---
         if ($effet['revele']) {
-            $this->reveler($tireur, $cible, $effet['revele']);
-            $evenements[] = ['type' => 'revelation', 'equipe' => $tireur->equipe, 'cases' => $effet['revele']];
+            $this->reveler($tireur, $cible, $effet['revele'], $brouille);
+            $evenements[] = ['type' => 'revelation', 'equipe' => $tireur->equipe, 'cases' => $effet['revele'], 'brouille' => $brouille];
         }
         if ($effet['bonus']) {
             $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') + $effet['bonus']);
@@ -468,7 +520,8 @@ class MoteurDeJeu
         if ($tireur->effet('tirs_bonus') > 0) {
             $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') - 1);
             $tireur->save();
-            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'restants' => $tireur->effet('tirs_bonus')];
+            // Brouillé : le nombre de tirs bonus trahirait un Barrage (série) débloqué : masqué au tireur
+            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'restants' => $tireur->effet('tirs_bonus'), 'brouille' => $brouille];
         } else {
             $this->partie->increment('numero_tour');
         }
@@ -595,7 +648,8 @@ class MoteurDeJeu
                     }
                     [$cx, $cy] = $libres[array_rand($libres)];
                     $zone = array_values(array_filter(ArmesSpeciales::zone($cx, $cy, 1), fn ($c) => Placement::dansLaGrille($c[0], $c[1], $this->partie->taille_grille)));
-                    $this->reveler($tireur, $cible, $zone);
+                    // Débloquée par un tir brouillé : le tireur ne verra la zone qu'après le brouillage
+                    $this->reveler($tireur, $cible, $zone, $tireur->effet('brouillage') > 0);
                     $evenement['cases'] = $zone;
                     break;
 
@@ -696,13 +750,40 @@ class MoteurDeJeu
         });
     }
 
+    /**
+     * PARTIE ABANDONNÉE : TOUS les humains sont partis (aucun signe de vie depuis plus de
+     * 5 minutes, config jeu.deconnexion.delai_abandon). Sans ça, la commande planifiée ferait
+     * passer un tour par minute… à l'infini. La partie se termine SANS VAINQUEUR :
+     * equipe_gagnante reste null, personne ne gagne ni ne perd de récompense.
+     *
+     * Appelée par la commande planifiée parties:verifier-chronos. Verrou : pas de conflit
+     * avec un joueur qui reviendrait tirer au même moment. Renvoie true si la partie a été close.
+     */
+    public function terminerSiAbandonnee(): bool
+    {
+        return DB::transaction(function () {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+            // Contre l'IA, pas de heartbeat : on ne sait pas si le joueur est là
+            if ($this->partie->statut !== 'en_cours' || $this->partie->mode === 'ia') {
+                return false;
+            }
+
+            $limite = now()->subSeconds(config('jeu.deconnexion.delai_abandon'));
+            $humains = $this->partie->participants()->where('est_ia', false)->get();
+            $tousPartis = $humains->every(fn (Participant $p) => ($p->derniere_activite_at ?? $p->created_at)->lessThan($limite));
+            if (! $tousPartis) {
+                return false;
+            }
+
+            $this->cloturer(null);
+
+            return true;
+        });
+    }
+
     private function terminer(int $equipeGagnante): void
     {
-        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now(), 'fin_tour_at' => null]);
-
-        // Partie en ligne : le salon se rouvre pour une revanche, les joueurs ne sont plus "en partie"
-        $this->partie->salon?->rouvrir();
-        Salon::changerPresence($this->partie->participants()->whereNotNull('user_id')->pluck('user_id')->all(), 'en_ligne');
+        $this->cloturer($equipeGagnante);
 
         foreach ($this->partie->participants()->whereNotNull('user_id')->with('user')->get() as $participant) {
             $bareme = $participant->equipe === $equipeGagnante ? self::VICTOIRE : self::DEFAITE;
@@ -713,6 +794,18 @@ class MoteurDeJeu
             $participant->user->increment('monnaie', $bareme['monnaie']);
             $participant->user->gagnerXp($xp);
         }
+    }
+
+    /**
+     * Clôt la partie : statut « terminee », plus de chrono. $equipeGagnante = null : sans vainqueur.
+     * Partie en ligne : le salon se rouvre pour une revanche, les joueurs ne sont plus « en partie ».
+     */
+    private function cloturer(?int $equipeGagnante): void
+    {
+        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now(), 'fin_tour_at' => null, 'fin_placement_at' => null]);
+
+        $this->partie->salon?->rouvrir();
+        Salon::changerPresence($this->partie->participants()->whereNotNull('user_id')->pluck('user_id')->all(), 'en_ligne');
     }
 
     /* =====================================================================
@@ -757,12 +850,16 @@ class MoteurDeJeu
         return $libres;
     }
 
-    /** Mémorise des cases révélées (présence d'un navire ou non) pour ce participant. */
-    private function reveler(Participant $participant, int $cible, array $cases): void
+    /**
+     * Mémorise des cases révélées (présence d'un navire ou non) pour ce participant.
+     * $brouille = révélées pendant un brouillage radar : cachées AU TIREUR jusqu'à la fin
+     * du brouillage (ses coéquipiers, eux, les voient tout de suite).
+     */
+    private function reveler(Participant $participant, int $cible, array $cases, bool $brouille = false): void
     {
         $revelees = $participant->effet('revelees', []);
         foreach ($cases as [$x, $y]) {
-            $revelees["$x,$y"] = ['x' => $x, 'y' => $y, 'occupe' => (bool) $this->navireEn($cible, $x, $y)];
+            $revelees["$x,$y"] = ['x' => $x, 'y' => $y, 'occupe' => (bool) $this->navireEn($cible, $x, $y)] + ($brouille ? ['brouille' => true] : []);
         }
         $participant->definirEffet('revelees', $revelees);
     }
@@ -779,7 +876,8 @@ class MoteurDeJeu
 
     /**
      * Ce que le tireur BROUILLÉ a le droit de voir de ses propres événements :
-     * pas le résultat de ses tirs (« brouille »), ni les séries qu'ils ont débloquées.
+     * pas le résultat de ses tirs (« brouille »), ni les séries qu'ils ont débloquées,
+     * ni le nombre de tirs bonus, ni les cases révélées.
      * (Les autres joueurs reçoivent les vrais résultats par TirEffectue.)
      */
     public static function masquerTirsBrouilles(array $evenements): array
@@ -790,6 +888,10 @@ class MoteurDeJeu
                 $visibles[] = $evenement;
             } elseif ($evenement['type'] === 'tir') {
                 $visibles[] = ['resultat' => 'brouille', 'caisse' => false] + array_diff_key($evenement, ['navire' => 1, 'resultat' => 1, 'caisse' => 1]);
+            } elseif ($evenement['type'] === 'tir_bonus') {
+                $visibles[] = ['restants' => null] + $evenement; // il rejoue, mais combien de fois : mystère
+            } elseif ($evenement['type'] === 'revelation') {
+                $visibles[] = ['cases' => []] + $evenement; // la zone n'est montrée qu'après le brouillage
             }
             // une série débloquée par un tir brouillé : on ne l'annonce pas
         }

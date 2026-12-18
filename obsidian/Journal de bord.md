@@ -80,3 +80,24 @@ Retour : [[00 - Accueil]]
 **Prochaines étapes**
 1. Chrono pendant le placement
 2. Remplacer un joueur déconnecté par une IA en équipe ?
+
+## 2026-12-18
+### Finitions (branche `feature/finitions`, PR #7)
+Les PR #1 à #6 sont fusionnées dans `main`. Objectif du jour : terminer toutes les questions ouvertes importantes et préparer la soutenance.
+- **Chrono de placement** : 90 s pour placer sa flotte en ligne (`parties.fin_placement_at`) ; à 0, le serveur place au hasard les flottes non validées et la bataille démarre → [[Chrono et déconnexion]]
+- **Partie abandonnée par tous** : après 5 min sans aucun humain, la commande planifiée la termine **sans vainqueur** (écran dédié, compté à part dans le profil)
+- **Mise en veille du navigateur** : heartbeat immédiat au retour sur l'onglet ; à la fermeture, `fetch keepalive` prévient le serveur (10 s de grâce pour un rechargement)
+- **Équipes** : les révélations (sonar, détection) sont partagées entre coéquipiers
+- **Brouillage complet** : tirs bonus, révélations et trésor masqués aussi ; au passage, correction d'un problème N+1 dans `EtatPartie`
+- **Salon privé** (`salons.est_prive`) : absent de la liste publique, accessible par code ou invitation → [[Salon et multijoueur]]
+- **Inviter un ami en ligne** depuis sa liste, directement dans le salon
+- **Revue de robustesse** : quitter / expulser vérifiés, lancement et « dernière place » protégés par transaction + verrou, test « un intrus reçoit 403 partout » ; `composer audit` : Guzzle mis à jour (7.19.1). Laravel est à la dernière version 11.x ; les failles restantes ne sont corrigées qu'en 12.x/13.x, or Laravel 11 est imposé
+- **CI** : GitHub Actions lance les tests à chaque push (`.github/workflows/tests.yml`)
+- **Seeder de démo** : 5 comptes, 7 parties réellement jouées par le moteur, amitiés, demandes en attente, un salon public 2v2
+- **README** final, **MCD** mis à jour (draw.io + Markdown), note [[Préparer l'oral]]
+- E2E Playwright (2 navigateurs) : salon privé, invitation d'un ami, chrono de placement puis placement automatique, partie jusqu'à la victoire / défaite, partie contre l'IA, boutique, profil — aucune erreur JavaScript
+- 146 tests OK (34 nouveaux)
+
+**Reste possible (hors périmètre)**
+1. Remplacer un joueur déconnecté par une IA en équipe
+2. Équilibrage des armes et des séries

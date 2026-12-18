@@ -10,12 +10,13 @@ class Partie extends Model
 {
     protected $table = 'parties';
 
-    protected $fillable = ['salon_id', 'mode', 'taille_grille', 'statut', 'numero_tour', 'fin_tour_at', 'equipe_gagnante', 'debut_at', 'fin_at'];
+    protected $fillable = ['salon_id', 'mode', 'taille_grille', 'statut', 'numero_tour', 'fin_placement_at', 'fin_tour_at', 'equipe_gagnante', 'debut_at', 'fin_at'];
 
     protected function casts(): array
     {
         // fin_tour_at : échéance du tour en cours (null = pas de chrono, ex. contre l'IA)
-        return ['debut_at' => 'datetime', 'fin_at' => 'datetime', 'fin_tour_at' => 'datetime'];
+        // fin_placement_at : échéance du placement en ligne (null = pas de chrono)
+        return ['debut_at' => 'datetime', 'fin_at' => 'datetime', 'fin_tour_at' => 'datetime', 'fin_placement_at' => 'datetime'];
     }
 
     public function salon(): BelongsTo

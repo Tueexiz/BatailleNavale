@@ -15,6 +15,7 @@ use App\Models\TypeBateau;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View as ViewFacade;
 use Illuminate\View\View;
 
 /**
@@ -47,6 +48,8 @@ class PartieController extends Controller
             'partie' => $partie,
             'moi' => $moi,
             'flotte' => TypeBateau::orderBy('id')->get(['id', 'nom', 'taille']),
+            // Chrono de placement (en ligne) : échéance et heure du serveur, en millisecondes
+            'chrono' => self::chronoPlacement($partie),
             // En équipe : ce que mes coéquipiers ont déjà validé (affiché en 3D, cases interdites)
             'allies' => $this->placementDesAllies($moi),
         ]);
@@ -91,15 +94,64 @@ class PartieController extends Controller
         return response()->json(['redirection' => route('parties.show', $partie)]);
     }
 
+    /**
+     * POST /parties/{partie}/placement-expire (JSON) : le chrono de placement affiché est à 0.
+     * Comme pour le tour : n'importe quel participant peut l'appeler, le SERVEUR vérifie
+     * l'heure (422 si trop tôt) et ne fait le placement automatique qu'une seule fois.
+     */
+    public function placementExpire(Request $request, Partie $partie): JsonResponse
+    {
+        $this->monParticipant($request, $partie);
+
+        $resultat = (new MoteurDeJeu($partie))->placementExpire();
+        self::diffuserPlacementAutomatique($partie->fresh(), $resultat);
+
+        return response()->json(['redirection' => route('parties.show', $partie)]);
+    }
+
+    /**
+     * Prévient tous les joueurs d'un placement automatique (route ci-dessus et commande
+     * planifiée parties:verifier-chronos) : « X a été placé », puis la partie démarre.
+     */
+    public static function diffuserPlacementAutomatique(Partie $partie, array $resultat): void
+    {
+        foreach ($resultat['places'] as $participant) {
+            PlacementValide::diffuser($partie, $participant);
+        }
+        if ($partie->statut === 'en_cours') {
+            PartieDemarree::diffuser($partie);
+        }
+        if ($resultat['evenements']) {
+            TirEffectue::diffuser($partie, null, $resultat['evenements']);
+        }
+    }
+
+    /** L'échéance du placement et l'heure du serveur (ms), ou null s'il n'y a pas de chrono. */
+    public static function chronoPlacement(Partie $partie): ?array
+    {
+        if ($partie->statut !== 'placement' || $partie->fin_placement_at === null) {
+            return null;
+        }
+
+        return [
+            'fin' => $partie->fin_placement_at->getTimestampMs(),
+            'duree' => config('jeu.chrono.duree_placement'),
+            'maintenant' => now()->getTimestampMs(),
+            'url' => route('parties.placement.expire', $partie),
+        ];
+    }
+
     /** GET /parties/{partie} : maquette 08, la bataille. */
     public function show(Request $request, Partie $partie): View|RedirectResponse
     {
         $moi = $this->monParticipant($request, $partie);
+        // Brouillage radar : la barre du haut cache aussi mon trésor et mon niveau (une caisse se verrait)
+        ViewFacade::share('tresorMasque', $partie->statut === 'en_cours' && $moi->effet('tirs_brouilles', []) !== []);
 
         return match ($partie->statut) {
             // Placement validé mais les autres n'ont pas fini : écran d'attente
             'placement' => $moi->placement_valide
-                ? view('jeu.attente', ['partie' => $partie, 'etat' => EtatPartie::pour($moi)])
+                ? view('jeu.attente', ['partie' => $partie, 'etat' => EtatPartie::pour($moi), 'chrono' => self::chronoPlacement($partie)])
                 : redirect()->route('parties.placement', $partie),
             'terminee' => redirect()->route('parties.fin', $partie),
             default => view('jeu.partie', ['partie' => $partie, 'etat' => EtatPartie::pour($moi)]),
@@ -172,6 +224,14 @@ class PartieController extends Controller
     public function presence(Request $request, Partie $partie): JsonResponse
     {
         $moi = $this->monParticipant($request, $partie);
+
+        // Page fermée (fetch keepalive au « pagehide ») : 10 s pour revenir, sinon déconnecté
+        if ($request->boolean('depart')) {
+            $moi->signalerDepart();
+
+            return response()->json(['ok' => true]);
+        }
+
         $moi->signeDeVie(actif: $request->boolean('actif', true));
 
         return response()->json(EtatPartie::presence($moi->fresh()));
@@ -210,24 +270,33 @@ class PartieController extends Controller
             return redirect()->route('parties.show', $partie);
         }
 
-        $adversaires = $partie->participants()->where('equipe', '!=', $moi->equipe)->with('user')->get();
-        $allies = $partie->participants()->where('equipe', $moi->equipe)->where('id', '!=', $moi->id)->with('user')->get();
+        // Tout est chargé en une fois (pas une requête par adversaire : jusqu'à 16 en 16v16)
+        $participants = $partie->participants()->with('user', 'navires.typeBateau')->get();
+        $adversaires = $participants->where('equipe', '!=', $moi->equipe)->values();
+        $allies = $participants->where('equipe', $moi->equipe)->where('id', '!=', $moi->id)->values();
 
-        return view($moi->equipe === $partie->equipe_gagnante ? 'jeu.victoire' : 'jeu.defaite', [
+        // Partie abandonnée par tous les joueurs : ni victoire ni défaite (equipe_gagnante = null)
+        $vue = match (true) {
+            $partie->equipe_gagnante === null => 'jeu.sans-vainqueur',
+            $moi->equipe === $partie->equipe_gagnante => 'jeu.victoire',
+            default => 'jeu.defaite',
+        };
+
+        return view($vue, [
             'partie' => $partie,
             'moi' => $moi,
             'joueur' => $request->user(),
             'adversaires' => $adversaires,
             'allies' => $allies,
             // Celui qui a abandonné (s'il y en a un) : l'écran de fin l'explique
-            'abandon' => $partie->participants()->get()->first(fn ($p) => $p->effet('abandon', false)),
+            'abandon' => $participants->first(fn ($p) => $p->effet('abandon', false)),
             // Victoire par forfait : les adversaires déconnectés
-            'forfait' => $partie->participants()->get()->first(fn ($p) => $p->effet('forfait', false)),
+            'forfait' => $participants->first(fn ($p) => $p->effet('forfait', false)),
             // Revanche : retour au salon si la partie venait d'un salon dont je suis encore membre
             'salon' => $partie->salon && $partie->salon->aPourMembre($request->user()) ? $partie->salon : null,
             'caisses' => $moi->caissesRecuperees()->get(),
             'naviresPerdus' => $moi->navires()->where('est_coule', true)->with('typeBateau')->get(),
-            'naviresCoules' => $adversaires->flatMap(fn ($a) => $a->navires()->where('est_coule', true)->with('typeBateau')->get()),
+            'naviresCoules' => $adversaires->flatMap(fn ($a) => $a->navires->where('est_coule', true)),
             'tirsRecus' => $adversaires->sum('nb_tirs'),
             'touchesRecues' => $adversaires->sum('nb_touches'),
         ]);

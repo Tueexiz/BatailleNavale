@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -29,8 +30,8 @@ class SalonController extends Controller
         $moi = $request->user();
 
         return view('salons.index', [
-            // Les salons ouverts où il reste de la place (tous les salons sont publics : la table n'a pas de colonne "privé")
-            'salonsOuverts' => Salon::where('statut', 'ouvert')->with('hote')->withCount('membres')->latest()->get()
+            // Les salons PUBLICS ouverts où il reste de la place (un salon privé ne se rejoint que par code ou invitation)
+            'salonsOuverts' => Salon::where('statut', 'ouvert')->where('est_prive', false)->with('hote')->withCount('membres')->latest()->get()
                 ->filter(fn (Salon $s) => $s->membres_count < 2 * $s->taille_equipe),
             // Le salon où je suis déjà, pour y retourner
             'monSalon' => Salon::where('statut', '!=', 'ferme')
@@ -41,9 +42,12 @@ class SalonController extends Controller
     /** POST /salons : créer un salon (mode 1v1 ou équipes NvN). */
     public function creer(Request $request): RedirectResponse
     {
-        $donnees = $request->validate(['taille_equipe' => ['required', 'integer', 'between:1,16']]);
+        $donnees = $request->validate([
+            'taille_equipe' => ['required', 'integer', 'between:1,16'],
+            'est_prive' => ['nullable', 'boolean'], // case à cocher « Salon privé »
+        ]);
 
-        $salon = Salon::creerPar($request->user(), (int) $donnees['taille_equipe']);
+        $salon = Salon::creerPar($request->user(), (int) $donnees['taille_equipe'], $request->boolean('est_prive'));
 
         return redirect()->route('salons.show', $salon);
     }
@@ -58,11 +62,25 @@ class SalonController extends Controller
             throw ValidationException::withMessages(['code' => 'Aucun salon ouvert avec ce code.']);
         }
 
-        return $this->rejoindre($request, $salon);
+        // Le code suffit, même pour un salon privé : c'est le « mot de passe » du salon
+        return $this->ajouterEtAfficher($request, $salon);
     }
 
-    /** POST /salons/{salon}/rejoindre : depuis la liste des salons ouverts. */
+    /**
+     * POST /salons/{salon}/rejoindre : depuis la liste des salons ouverts (publics).
+     * Un salon PRIVÉ refuse : il faut son code (l'invitation envoie aussi le code).
+     */
     public function rejoindre(Request $request, Salon $salon): RedirectResponse
+    {
+        if ($salon->est_prive && ! $salon->aPourMembre($request->user())) {
+            throw ValidationException::withMessages(['code' => 'Ce salon est privé : rejoins-le avec son code ou une invitation.']);
+        }
+
+        return $this->ajouterEtAfficher($request, $salon);
+    }
+
+    /** Ajoute le joueur au salon (par code, invitation ou liste), prévient les membres et l'y emmène. */
+    private function ajouterEtAfficher(Request $request, Salon $salon): RedirectResponse
     {
         $salon->ajouterMembre($request->user());
         SalonMisAJour::diffuser($salon);
@@ -81,7 +99,7 @@ class SalonController extends Controller
         }
         $this->retirerLesInactifs($salon);
 
-        return view('salons.show', ['salon' => $salon, 'etat' => $salon->etat()]);
+        return view('salons.show', ['salon' => $salon, 'etat' => $salon->etat(), 'amis' => $this->amisEnLigne($request->user(), $salon)]);
     }
 
     /** GET /salons/{salon}/etat (JSON) : pour se resynchroniser. */
@@ -103,12 +121,15 @@ class SalonController extends Controller
         $request->user()->noterActivite(forcer: true);
         $this->retirerLesInactifs($salon);
 
-        return response()->json($salon->etat());
+        // + ma liste d'amis en ligne (à inviter), rafraîchie à chaque battement
+        return response()->json($salon->etat() + ['amis' => $this->amisEnLigne($request->user(), $salon)]);
     }
 
     /** POST /salons/{salon}/quitter. Si l'hôte part, un autre membre devient hôte. */
     public function quitter(Request $request, Salon $salon): RedirectResponse
     {
+        // Sécurité : sinon on pouvait « quitter » le salon d'un autre (et fausser son statut de présence)
+        $this->verifierMembre($request, $salon);
         $salon->retirerMembre($request->user());
         SalonMisAJour::diffuser($salon);
 
@@ -141,8 +162,14 @@ class SalonController extends Controller
     public function expulser(Request $request, Salon $salon, User $membre): JsonResponse
     {
         $this->verifierHote($request, $salon);
+        // Pas d'expulsion pendant une partie (le joueur y participe encore)
+        $this->verifierOuvert($salon);
         if ($membre->id === $request->user()->id) {
             throw ValidationException::withMessages(['membre' => 'Tu ne peux pas t\'expulser toi-même : quitte le salon.']);
+        }
+        // Un joueur qui n'est pas dans le salon : sinon son statut de présence serait faussé
+        if (! $salon->aPourMembre($membre)) {
+            throw ValidationException::withMessages(['membre' => "{$membre->pseudo} n'est pas dans ce salon."]);
         }
 
         $salon->retirerMembre($membre);
@@ -175,11 +202,17 @@ class SalonController extends Controller
         $this->verifierHote($request, $salon);
         $avecIa = $request->boolean('completer_ia');
 
-        if ($raison = $salon->raisonBlocageLancement($avecIa)) {
-            throw ValidationException::withMessages(['lancement' => $raison]);
-        }
+        // VERROU sur le salon : un double-clic sur « Lancer » envoie deux requêtes presque en
+        // même temps. La 2e attend la fin de la 1re, relit le salon (« en_partie ») et est refusée :
+        // une seule partie est créée.
+        $partie = DB::transaction(function () use ($salon, $avecIa) {
+            $salon = Salon::lockForUpdate()->findOrFail($salon->id);
+            if ($raison = $salon->raisonBlocageLancement($avecIa)) {
+                throw ValidationException::withMessages(['lancement' => $raison]);
+            }
 
-        $partie = MoteurDeJeu::creerPartieDepuisSalon($salon, $avecIa);
+            return MoteurDeJeu::creerPartieDepuisSalon($salon, $avecIa);
+        });
 
         // Tout le monde part vers le placement (l'hôte aussi, avec la réponse JSON)
         PartieLancee::diffuser($salon, $partie);
@@ -188,6 +221,27 @@ class SalonController extends Controller
     }
 
     /* --------------------------------------------------------------------- */
+
+    /**
+     * Mes amis EN LIGNE (pour les inviter d'un clic), avec leur statut :
+     * en_ligne, en_salon ou en_partie (accesseur User::presence). Ceux qui sont
+     * déjà dans ce salon sont signalés (pas de bouton « Inviter »).
+     */
+    private function amisEnLigne(User $moi, Salon $salon): array
+    {
+        $membres = $salon->membres()->pluck('users.id')->all();
+
+        return $moi->amis()
+            ->filter(fn (User $ami) => $ami->presence !== 'hors_ligne')
+            ->sortBy('pseudo')
+            ->map(fn (User $ami) => [
+                'id' => $ami->id,
+                'pseudo' => $ami->pseudo,
+                'niveau' => $ami->niveau,
+                'presence' => $ami->presence,
+                'dansLeSalon' => in_array($ami->id, $membres),
+            ])->values()->all();
+    }
 
     /** Diffuse le nouvel état à tous les membres, et le renvoie aussi en réponse. */
     private function repondre(Salon $salon): JsonResponse

@@ -24,6 +24,8 @@
  * PRÉSENCE : toutes les 15 s, un « heartbeat » (POST presence) dit au serveur que
  * je suis là. Le serveur répond qui est déconnecté et si je peux réclamer la victoire.
  */
+import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
+
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 /** « de Moussaillon », mais « d'Amiral » (élision devant une voyelle). */
 const de = (nom) => (/^[aeiouyhàâéèêîôû]/i.test(nom) ? `d'${nom}` : `de ${nom}`);
@@ -203,6 +205,9 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             scene.onClic = (c) => this.tirer(c);
             this.dessiner();
             this.noter(this.monTour ? 'La bataille commence. À toi de tirer !' : `La bataille commence. ${this.texteTour}`, 'info');
+            if (this.etat.moi.placementAuto) {
+                this.noter('Temps de placement écoulé : ta flotte et tes caisses ont été placées au hasard.', 'danger');
+            }
             this.decalage = this.etat.partie.maintenant - Date.now();
 
             if (this.enLigne) {
@@ -215,6 +220,13 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 );
                 this.envoyerPresence();
                 setInterval(() => this.envoyerPresence(), this.etat.reglages.intervallePresence * 1000);
+                // Mise en veille : l'onglet caché ralentit les timers. Au retour, heartbeat + état à jour
+                quandLeJoueurRevient(() => {
+                    this.envoyerPresence();
+                    file = file.then(() => this.rechargerEtat());
+                });
+                // Fermeture de l'onglet : départ propre (le serveur ne laisse que 10 s pour revenir)
+                quandLaPageSeFerme(urlPresence);
             }
         },
 
@@ -256,7 +268,12 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                     file = file.then(() => this.recevoirTir(e));
                 })
                 .listen('PartieTerminee', async (e) => {
-                    this.noter(e.raison === 'forfait' ? `${e.par} a réclamé la victoire par forfait.` : `${e.par} a abandonné.`, 'info');
+                    const textes = {
+                        forfait: `${e.par} a réclamé la victoire par forfait.`,
+                        abandon: `${e.par} a abandonné.`,
+                        abandonnee: 'Partie abandonnée par tous les joueurs : terminée sans vainqueur.',
+                    };
+                    this.noter(textes[e.raison] ?? 'Partie terminée.', 'info');
                     await attendre(1500);
                     window.location = e.url;
                 });
@@ -361,7 +378,9 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 } else if (ev.type === 'serie') {
                     this.noter(`Série débloquée par ${this.qui(ev)} : ${ev.nom} — ${ev.description}`, 'serie');
                 } else if (ev.type === 'tir_bonus') {
-                    this.noter(`Tir bonus pour ${this.qui(ev)} (${ev.restants} restant(s)).`, 'info');
+                    // restants = null : radar brouillé, le serveur ne dit pas combien
+                    const restants = ev.restants === null ? '? (radar brouillé)' : `${ev.restants} restant(s)`;
+                    this.noter(`Tir bonus pour ${this.qui(ev)} : ${restants}.`, 'info');
                 } else if (ev.type === 'fin') {
                     const victoire = ev.equipe_gagnante === monEquipe;
                     const perdus = this.etat.partie.mode === 'equipe' ? 'ton équipe est coulée' : 'ta flotte est coulée';

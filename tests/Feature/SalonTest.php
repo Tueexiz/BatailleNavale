@@ -52,6 +52,84 @@ class SalonTest extends TestCase
         $this->get("/salons/{$salon->id}")->assertOk()->assertSee($salon->code)->assertSee('x-data="salon(', false);
     }
 
+    /* ---------------- Salon privé ---------------- */
+
+    public function test_creer_un_salon_prive_avec_la_case_a_cocher(): void
+    {
+        $this->actingAs($this->hote)->post('/salons', ['taille_equipe' => 1, 'est_prive' => '1'])->assertRedirect();
+        $salon = Salon::latest('id')->firstOrFail();
+
+        $this->assertTrue($salon->est_prive);
+        $this->get("/salons/{$salon->id}")->assertOk()->assertSee('privé');
+        // Par défaut (case non cochée), un salon est public
+        $this->assertFalse($this->creerSalon()->est_prive);
+    }
+
+    public function test_un_salon_prive_n_apparait_pas_dans_la_liste_publique(): void
+    {
+        $prive = Salon::creerPar($this->hote, 1, estPrive: true);
+        $public = Salon::creerPar(User::factory()->create(), 1);
+
+        $this->actingAs($this->invite)->get('/salons')->assertOk()
+            ->assertViewHas('salonsOuverts', fn ($salons) => $salons->contains('id', $public->id) && ! $salons->contains('id', $prive->id));
+    }
+
+    public function test_un_salon_prive_ne_se_rejoint_pas_depuis_la_liste(): void
+    {
+        $salon = Salon::creerPar($this->hote, 1, estPrive: true);
+
+        $this->actingAs($this->invite)->from('/salons')->post("/salons/{$salon->id}/rejoindre")
+            ->assertRedirect('/salons')->assertSessionHasErrors('code');
+        $this->assertFalse($salon->aPourMembre($this->invite));
+    }
+
+    public function test_un_salon_prive_se_rejoint_par_code_ou_invitation(): void
+    {
+        $salon = Salon::creerPar($this->hote, 1, estPrive: true);
+
+        // L'invitation contient le code ; le bouton « Rejoindre » de l'encart l'envoie à /salons/rejoindre
+        $this->actingAs($this->hote)->postJson("/salons/{$salon->id}/inviter", ['pseudo' => 'Moussaillon'])->assertOk();
+        Event::assertDispatched(InvitationSalon::class, fn ($e) => $e->broadcastWith()['code'] === $salon->code);
+
+        $this->actingAs($this->invite)->post('/salons/rejoindre', ['code' => $salon->code])->assertRedirect("/salons/{$salon->id}");
+        $this->assertTrue($salon->aPourMembre($this->invite));
+    }
+
+    /* ---------------- Inviter un ami depuis la liste ---------------- */
+
+    public function test_le_salon_liste_mes_amis_en_ligne_a_inviter(): void
+    {
+        $salon = $this->creerSalon();
+        $absent = User::factory()->create(['pseudo' => 'Vigie']); // ami, mais hors ligne
+        foreach ([$this->invite, $absent] as $ami) {
+            $this->hote->demandesEnvoyees()->attach($ami->id, ['statut' => 'acceptee']);
+        }
+        $this->invite->noterActivite(forcer: true); // le Moussaillon est en ligne
+
+        $this->actingAs($this->hote)->get("/salons/{$salon->id}")->assertOk()
+            ->assertViewHas('amis', fn ($amis) => count($amis) === 1 && $amis[0]['pseudo'] === 'Moussaillon' && ! $amis[0]['dansLeSalon']);
+
+        // Le heartbeat du salon renvoie aussi la liste (rafraîchie toutes les 15 s)
+        $this->actingAs($this->hote)->postJson("/salons/{$salon->id}/presence")->assertOk()
+            ->assertJsonPath('amis.0.pseudo', 'Moussaillon')->assertJsonCount(1, 'amis');
+
+        // Le bouton « Inviter » utilise la route salons.inviter
+        $this->actingAs($this->hote)->postJson("/salons/{$salon->id}/inviter", ['pseudo' => 'Moussaillon'])->assertOk();
+        Event::assertDispatched(InvitationSalon::class, fn ($e) => $e->invite->is($this->invite));
+
+        // Une fois dans le salon, il est signalé (plus de bouton « Inviter »)
+        $salon->ajouterMembre($this->invite);
+        $this->actingAs($this->hote)->postJson("/salons/{$salon->id}/presence")->assertJsonPath('amis.0.dansLeSalon', true);
+    }
+
+    public function test_l_encart_des_invitations_est_sur_toutes_les_pages(): void
+    {
+        $this->actingAs($this->invite);
+        foreach (['/accueil', '/profil', '/boutique', '/salons', '/regles'] as $page) {
+            $this->get($page)->assertOk()->assertSee('x-data="invitations('.$this->invite->id, false);
+        }
+    }
+
     public function test_rejoindre_par_code_place_dans_l_equipe_la_moins_remplie(): void
     {
         $salon = $this->creerSalon();

@@ -6,6 +6,7 @@
             'etat' => $etat,
             'urlEtat' => route('parties.etat', $partie),
             'urlPartie' => route('parties.show', $partie),
+            'chrono' => $chrono,
         ]))" class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6 text-center">
 
         <div>
@@ -15,6 +16,10 @@
                 Les tirs sont bloqués tant que tout le monde n'a pas validé son placement.
                 <span class="block mt-1"><span class="text-radar font-titre" x-text="nbValides"></span> / <span x-text="etat.participants.length"></span> prêts</span>
             </p>
+        </div>
+
+        <div class="max-w-sm mx-auto text-left">
+            @include('jeu.partials.chrono-placement')
         </div>
 
         <div class="grid sm:grid-cols-2 gap-4 text-left">
