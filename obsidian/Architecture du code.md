@@ -6,6 +6,8 @@ tags: [bataille-navale, code]
 Retour : [[00 - Accueil]]
 
 ```
+.github/workflows/tests.yml                 intégration continue : tests à chaque push (GitHub Actions)
+README.md                                   installation, lancement, comptes de démo
 app/
   Jeu/                                      règles du jeu → [[Moteur de jeu et IA]]
   Events/                                   événements temps réel (Reverb) → [[Salon et multijoueur]]
@@ -20,16 +22,19 @@ app/
   Http/Middleware/NoterActivite.php         note l'activité du joueur (statut « en ligne »), 1 écriture / minute max
   Http/Requests/Auth/LoginRequest.php       connexion par pseudo OU email
   Models/                                   1 modèle par entité du [[MCD]]
-config/jeu.php                              réglages : durée du tour, heartbeat, délais de déconnexion
+config/jeu.php                              réglages : durée du tour et du placement, heartbeat, délais de déconnexion et d'abandon
 database/
   migrations/                               tables (MLD)
   seeders/CatalogueSeeder.php               bateaux, armes, séries
+  seeders/DatabaseSeeder.php                données de démo : 5 comptes, parties jouées par le moteur, amis, salon
 resources/
   css/app.css                               classes .panneau et .titre-section
   js/app.js                                 démarre Alpine, enregistre les composants
   js/echo.js                                connexion Reverb
   js/jeu/                                   la 3D → [[Three.js expliqué]] (+ attente.js : écran d'attente en ligne)
-  js/multijoueur/                           salon.js (page du salon), invitations.js (encart d'invitation)
+  js/jeu/chronoPlacement.js                 compte à rebours du placement (partagé par placement.js et attente.js)
+  js/presence.js                            retour sur l'onglet (heartbeat immédiat) et fermeture de page (keepalive) → [[Chrono et déconnexion]]
+  js/multijoueur/                           salon.js (page du salon, inviter un ami), invitations.js (encart d'invitation + heartbeat du site)
   views/
     auth/login.blade.php, register.blade.php    maquettes 01 et 02
     accueil.blade.php                           maquette 03
@@ -43,13 +48,16 @@ resources/
     jeu/attente.blade.php                       attente des autres joueurs (en ligne)
     jeu/partie.blade.php                        maquette 08
     jeu/victoire.blade.php, defaite.blade.php   maquettes 09 et 10
-    jeu/partials/                               morceaux communs (gains, stat)
+    jeu/sans-vainqueur.blade.php                partie abandonnée par tous
+    jeu/partials/                               morceaux communs (gains, stat, chrono-placement)
     layouts/                                    gabarits app / guest / navigation
 routes/web.php                              toutes les pages
 routes/channels.php                         qui peut écouter quel canal Reverb
-routes/console.php                          commande parties:verifier-chronos (planifiée chaque minute)
+routes/console.php                          commande parties:verifier-chronos (planifiée chaque minute) : placements expirés, parties abandonnées, tours expirés
 tailwind.config.js                          charte graphique (couleurs abysse, coque, radar, or…)
-tests/Feature/                              tests automatiques
+tests/Feature/                              tests automatiques (146), dont ChronoPlacementTest, PartieAbandonneeTest,
+                                            MiseEnVeilleTest, RobustesseTest, DemoSeederTest
+docs/                                       MCD.md, MCD.drawio, captures/ (captures d'écran du README)
 ```
 
 ## Charte graphique
@@ -70,3 +78,8 @@ Polices : **Russo One** (titres), **Figtree** (texte).
 - Chrono de tour : `MoteurDeJeu::debutDeTour()` (échéance `parties.fin_tour_at`), `MoteurDeJeu::tempsEcoule()` (verrou, idempotent) → [[Chrono et déconnexion]]
 - Déconnexion : `Participant::estDeconnecte()`, `MoteurDeJeu::reclamerForfait()`, `Salon::retirerLesInactifs()`, accesseur `User::presence`
 - Brouillage contre un humain : `effets.tirs_brouilles`, masqué dans `EtatPartie::pour()`
+- Chrono de placement : `parties.fin_placement_at`, `MoteurDeJeu::placementExpire()` (verrou, idempotent), route `parties.placement.expire`
+- Partie abandonnée : `MoteurDeJeu::terminerSiAbandonnee()` → `cloturer(null)` (fin sans vainqueur)
+- Départ signalé : `User::signalerDepart()`, `Participant::signalerDepart()` (antidate le dernier signe de vie, 10 s de grâce)
+- Révélations d'équipe : `EtatPartie` fusionne les `effets.revelees` des coéquipiers
+- Salon privé : `salons.est_prive`, `Salon::creerPar($hote, $taille, $estPrive)`, filtré dans `SalonController::index`

@@ -18,7 +18,10 @@ Un joueur peut changer l'heure de son PC, mettre l'onglet en pause, ou trafiquer
 | Heartbeat (signe de vie) | toutes les **15 s** | `deconnexion.intervalle_presence` |
 | Joueur déconnecté | **3 tours manqués d'affilée** OU **plus de 60 s** sans signe de vie | `deconnexion.tours_manques_max`, `deconnexion.delai_inactivite` |
 | Ami « en ligne » | activité il y a moins de **2 min** | `deconnexion.delai_en_ligne` |
-| Contre l'IA | **pas de chrono** | — |
+| Placement en ligne | **90 s**, puis placement automatique | `chrono.duree_placement` (`JEU_DUREE_PLACEMENT`) |
+| Départ signalé (onglet fermé) | **10 s** pour revenir (rechargement) | `deconnexion.grace_depart` |
+| Partie abandonnée par tous | **5 min** sans aucun humain → fin **sans vainqueur** | `deconnexion.delai_abandon` |
+| Contre l'IA | **pas de chrono** (ni de tour, ni de placement) | — |
 
 **Pourquoi pas de chrono contre l'IA ?** Personne n'attend après le joueur : l'IA répond dans la même requête. Un chrono n'apporterait que du stress. La série « Pression » garde donc son effet actuel contre l'IA : elle « aveugle » l'IA (tirs au hasard pendant 3 tours). Testé : `test_pas_de_chrono_contre_l_ia`.
 
@@ -95,6 +98,32 @@ Effet sur chaque adversaire humain : `effets.brouillage = 2` → **ses 2 prochai
 - En 3D : un **« ? »** violet sur la case ; bandeau « Radar brouillé ».
 - **Révélation** : au début du tour suivant de la victime, une fois `brouillage` à 0, `tirs_brouilles` est vidé → les vrais résultats s'affichent (« Brouillage terminé » dans le journal).
 - Les autres joueurs (dont la cible) voient les vrais résultats : seule la victime est brouillée.
+- **Complété le 2026-12-18** : pendant le brouillage, la victime ne voit pas non plus le nombre de **tirs bonus** restants (sinon « Barrage débloqué » trahirait des touches), ni les cases révélées par ses armes (sonar…), ni son **niveau / ses pièces** dans la barre du haut (`$tresorMasque`).
+
+## Chrono de placement (ajouté le 2026-12-18)
+**Problème** : un joueur qui ne validait jamais son placement bloquait toute la partie.
+- À la création d'une partie en ligne, le serveur fixe `parties.fin_placement_at = maintenant + 90 s` (même principe que `fin_tour_at`).
+- Les écrans **placement** et **attente** affichent le compte à rebours (`resources/js/jeu/chronoPlacement.js`, partial `jeu/partials/chrono-placement.blade.php`), avec le même calcul de décalage d'horloge.
+- À 0, n'importe quel navigateur appelle `POST /parties/{id}/placement-expire` → `MoteurDeJeu::placementExpire()` :
+  1. transaction + `lockForUpdate` ; trop tôt → **422** (le serveur revérifie avec son heure) ;
+  2. chaque retardataire reçoit une flotte **au hasard** (`Placement::flotteAleatoire`, sans chevaucher ses coéquipiers) et des caisses au hasard ;
+  3. on note `effets.placement_auto = true` → message « Ta flotte a été placée automatiquement » dans le journal ;
+  4. la partie démarre (`PartieDemarree`) ; `fin_placement_at` repasse à `null`.
+- Double appel : le 2e voit que la partie n'est plus en placement → 422, une seule flotte posée. Testé.
+- Filet de sécurité : la commande `parties:verifier-chronos` traite aussi les placements expirés.
+
+## Mise en veille et fermeture d'onglet (`resources/js/presence.js`)
+**Problème** : un onglet en arrière-plan voit ses `setInterval` ralentis par le navigateur (jusqu'à 1 fois par minute) → le heartbeat de 15 s arrive trop tard.
+- `quandLeJoueurRevient()` : au retour sur l'onglet (`visibilitychange`, `focus`, `pageshow`), heartbeat **immédiat** et rechargement de l'état (le joueur voit tout de suite ce qui s'est passé).
+- `quandLaPageSeFerme(url)` : à la fermeture (`pagehide`), `fetch(..., { keepalive: true })` envoie `{ depart: true }`. Le serveur **antidate** le dernier signe de vie (`signalerDepart()`) : sans nouveau heartbeat dans les **10 s**, le joueur est compté parti. Un simple **rechargement** renvoie un heartbeat tout de suite → rien ne change.
+- Utilisé sur toutes les pages (`invitations.js`), dans le salon et dans la bataille.
+
+## Partie abandonnée par tous (ajouté le 2026-12-18)
+**Problème** : si tout le monde fermait la page, la commande planifiée passait un tour par minute **pour toujours**.
+- `MoteurDeJeu::terminerSiAbandonnee()` (avec verrou) : partie en ligne en cours dont **tous** les humains n'ont donné aucun signe de vie depuis **5 min** → `cloturer(null)` : `statut = terminee`, `equipe_gagnante = NULL`, salon rouvert.
+- Appelée par `parties:verifier-chronos` ; diffuse `PartieTerminee` (raison `abandonnee`).
+- Écran `jeu/sans-vainqueur.blade.php` ; le profil compte ces parties à part (« Abandonnée », ni victoire ni défaite). Pas de récompense.
+- Un seul joueur encore présent suffit à garder la partie ; une partie contre l'IA n'est jamais close ainsi.
 
 ## Nouvelles colonnes → [[MCD]]
 | Table | Colonne | Type | Défaut |
@@ -103,6 +132,7 @@ Effet sur chaque adversaire humain : `effets.brouillage = 2` → **ses 2 prochai
 | `participants` | `tours_manques` | unsignedTinyInteger | `0` |
 | `participants` | `derniere_activite_at` | timestamp, nullable | `null` |
 | `users` | `derniere_activite_at` | timestamp, nullable | `null` |
+| `parties` | `fin_placement_at` | timestamp, nullable | `null` (pas de chrono de placement) |
 
 ## Tests (`tests/Feature/ChronoDeconnexionTest.php`, 19 tests)
 Le temps est **gelé** (`freezeSecond`) puis avancé avec `$this->travel(31)->seconds()` : pas d'attente réelle.
@@ -110,8 +140,16 @@ Chrono qui démarre et repart, `temps-ecoule` trop tôt (422), après l'échéan
 
 E2E (Playwright, 2 navigateurs, délais raccourcis par le `.env`) : chrono qui décroît chez les deux, tour qui passe tout seul, onglet fermé → « Adversaire déconnecté » → victoire par forfait ; et le « ? » du brouillage.
 
+## Autres tests (finitions)
+- `ChronoPlacementTest` (9) : échéance posée, pas de chrono contre l'IA, trop tôt → 422, retardataire placé au hasard, double appel, intrus refusé, équipe sans chevauchement, commande planifiée, échéance effacée quand tout le monde a validé.
+- `PartieAbandonneeTest` (4) : fin sans vainqueur après 5 min, un seul joueur présent suffit, jamais contre l'IA, écran de fin et profil.
+- `MiseEnVeilleTest` (4) : page fermée → forfait possible après 10 s, rechargement qui annule le départ, salon quitté après 10 s, changer de page ne fait pas quitter le salon.
+- `ChronoDeconnexionTest` : + brouillage des tirs bonus et des révélations.
+
 ## Limites connues
-- Les navigateurs ralentissent les `setInterval` des onglets en arrière-plan (jusqu'à 1 fois par minute au bout de 5 min) : un joueur qui laisse l'onglet caché longtemps peut être vu déconnecté.
-- Pendant le **placement**, pas de chrono : un joueur qui ne valide jamais bloque la partie.
-- Brouillage : le nombre de tirs bonus reste visible (Barrage débloqué pendant le brouillage).
-- Si tout le monde quitte une partie, seule la commande planifiée la fait avancer (un tour par minute), sans jamais la terminer.
+- ~~Placement sans chrono~~ → réglé (chrono de placement).
+- ~~Partie abandonnée jamais terminée~~ → réglé (fin sans vainqueur après 5 min).
+- ~~Brouillage : tirs bonus visibles~~ → réglé (tirs bonus, révélations et trésor masqués aussi).
+- Onglet caché **longtemps** : le navigateur n'envoie plus qu'un heartbeat par minute ; le délai de 60 s peut être dépassé de peu. Le retour sur l'onglet corrige tout de suite (heartbeat immédiat).
+- `pagehide` n'est pas garanti (crash du navigateur, coupure réseau) : dans ce cas, on retombe sur le délai normal de 60 s.
+- En équipe, un joueur parti n'est pas remplacé par une IA : ses tours passent au chrono.
