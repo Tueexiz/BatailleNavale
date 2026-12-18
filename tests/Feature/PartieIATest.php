@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jeu\IntelligenceArtificielle;
 use App\Jeu\MoteurDeJeu;
 use App\Models\Arme;
+use App\Models\Caisse;
 use App\Models\ExemplaireArme;
 use App\Models\Participant;
 use App\Models\Partie;
@@ -158,6 +159,33 @@ class PartieIATest extends TestCase
         $this->assertSame(MoteurDeJeu::CAISSE_XP, $this->joueur->fresh()->xp);
         // Une caisse sur l'eau ne casse pas la série
         $this->assertSame(1, $reponse->json('etat.moi.serie'));
+    }
+
+    public function test_une_caisse_d_une_autre_partie_n_est_jamais_ramassee(): void
+    {
+        // Partie A : le joueur pose ses caisses en (9,9), (8,9), (7,9) et ne les ramasse pas
+        $partieA = $this->partiePrete();
+
+        // Partie B : un autre joueur, même équipe (1), caisses ailleurs
+        $autre = User::factory()->create(['monnaie' => 500, 'xp' => 0]);
+        $this->actingAs($autre)->post('/parties/ia');
+        $partieB = Partie::where('id', '!=', $partieA->id)->firstOrFail();
+        $ia = $partieB->participants()->where('est_ia', true)->first();
+        $ia->navires()->delete();
+        foreach ($this->flotteEnLignes() as $navire) {
+            $ia->navires()->create($navire);
+        }
+        $this->postJson("/parties/{$partieB->id}/placement", [
+            'navires' => $this->flotteEnLignes(),
+            'caisses' => [['x' => 9, 'y' => 7], ['x' => 8, 'y' => 7], ['x' => 7, 'y' => 7]],
+        ])->assertOk();
+
+        // Dans la partie B, tirer en (9,9) : c'est de l'eau, pas la caisse de la partie A
+        $reponse = $this->postJson("/parties/{$partieB->id}/tirs", ['x' => 9, 'y' => 9])->assertOk();
+        $tir = collect($reponse->json('evenements'))->firstWhere('equipe', 1);
+        $this->assertSame('rate', $tir['resultat']);
+        $this->assertSame(500, $autre->fresh()->monnaie);
+        $this->assertSame(0, Caisse::whereNotNull('recupere_par_id')->count());
     }
 
     public function test_couler_toute_la_flotte_donne_la_victoire_et_les_recompenses(): void
