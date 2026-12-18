@@ -12,6 +12,7 @@
                     <x-nav-link :href="route('accueil')" :active="request()->routeIs('accueil')">Accueil</x-nav-link>
                     <x-nav-link :href="route('regles')" :active="request()->routeIs('regles')">Règles</x-nav-link>
                     <x-nav-link :href="route('boutique')" :active="request()->routeIs('boutique*')">Boutique</x-nav-link>
+                    <x-nav-link :href="route('salons.index')" :active="request()->routeIs('salons.*')">Multijoueur</x-nav-link>
                     <x-nav-link :href="route('profil')" :active="request()->routeIs('profil')">Profil</x-nav-link>
                 </div>
             </div>
@@ -61,6 +62,7 @@
             <x-responsive-nav-link :href="route('accueil')" :active="request()->routeIs('accueil')">Accueil</x-responsive-nav-link>
             <x-responsive-nav-link :href="route('regles')" :active="request()->routeIs('regles')">Règles</x-responsive-nav-link>
             <x-responsive-nav-link :href="route('boutique')" :active="request()->routeIs('boutique*')">Boutique</x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('salons.index')" :active="request()->routeIs('salons.*')">Multijoueur</x-responsive-nav-link>
             <x-responsive-nav-link :href="route('profil')" :active="request()->routeIs('profil')">Profil</x-responsive-nav-link>
             <x-responsive-nav-link :href="route('profile.edit')" :active="request()->routeIs('profile.*')">Paramètres du compte</x-responsive-nav-link>
         </div>

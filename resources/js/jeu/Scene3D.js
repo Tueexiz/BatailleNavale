@@ -18,6 +18,7 @@ export const COULEURS = {
     valide: 0x3ee0c5,
     invalide: 0xff5a4e,
     navire: 0x8a9bb0,
+    navireAllie: 0x3f6fb5, // navires des coéquipiers (mode équipe)
     caisse: 0xf5c24c,
     coule: 0x3a2328,
     rate: 0xdfe8f2,
@@ -26,43 +27,85 @@ export const COULEURS = {
 
 export const LETTRES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/** Une grille de N×N cases. C'est un THREE.Group : on la déplace d'un bloc. */
+/** Nom d'une colonne : 0 → A, 25 → Z, 26 → AA… (en 16v16 la grille fait 40 colonnes). */
+export function nomColonne(x) {
+    return x < 26 ? LETTRES[x] : LETTRES[Math.floor(x / 26) - 1] + LETTRES[x % 26];
+}
+
+/**
+ * Une grille de N×N cases. C'est un THREE.Group : on la déplace d'un bloc.
+ *
+ * Les cases sont UN SEUL InstancedMesh : la même boîte dessinée N×N fois en un
+ * seul appel à la carte graphique (un "draw call"). Avec un Mesh par case,
+ * une grille 40×40 (16v16) ferait 1600 objets par grille : trop lent.
+ * Chaque "instance" a sa position (matrice) et sa couleur (setColorAt).
+ */
 class Grille3D extends THREE.Group {
     constructor(nom, taille) {
         super();
         this.nom = nom; // 'alliee' ou 'ennemie'
         this.taille = taille;
-        this.cases = []; // cases[y][x] = mesh de la case
 
-        const forme = new THREE.BoxGeometry(0.94, 0.12, 0.94); // partagée par toutes les cases
+        const forme = new THREE.BoxGeometry(0.94, 0.12, 0.94);
+        // Matériau blanc : la couleur de chaque instance est multipliée par celle du matériau
+        const materiau = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+        this.cases = new THREE.InstancedMesh(forme, materiau, taille * taille);
+        this.cases.userData.grille = nom; // pour savoir sur quelle grille on a cliqué
+
+        const position = new THREE.Matrix4();
         for (let y = 0; y < taille; y++) {
-            this.cases[y] = [];
             for (let x = 0; x < taille; x++) {
-                const materiau = new THREE.MeshStandardMaterial({ color: COULEURS.eau, roughness: 0.4 });
-                const caseMesh = new THREE.Mesh(forme, materiau);
-                caseMesh.position.set(x, 0, y); // x = colonne, z = ligne
-                // userData : on range nos propres infos dans l'objet 3D pour les retrouver au clic
-                caseMesh.userData = { grille: nom, x, y };
-                this.add(caseMesh);
-                this.cases[y][x] = caseMesh;
+                position.setPosition(x, 0, y); // x = colonne, z = ligne
+                this.cases.setMatrixAt(this.indice(x, y), position);
             }
         }
+        this.reinitialiserCouleurs();
+        this.add(this.cases);
+    }
+
+    /** Numéro de l'instance de la case (x, y) : ligne par ligne. */
+    indice(x, y) {
+        return y * this.taille + x;
+    }
+
+    /** L'inverse : numéro d'instance (donné par le Raycaster) → { grille, x, y }. */
+    caseDepuisIndice(indice) {
+        return { grille: this.nom, x: indice % this.taille, y: Math.floor(indice / this.taille) };
     }
 
     colorer(x, y, couleur) {
-        this.cases[y]?.[x]?.material.color.setHex(couleur);
+        if (x < 0 || y < 0 || x >= this.taille || y >= this.taille) return;
+        this.cases.setColorAt(this.indice(x, y), new THREE.Color(couleur));
+        this.cases.instanceColor.needsUpdate = true; // prévenir Three.js que les couleurs ont changé
     }
 
     /** Remet toutes les cases en couleur "eau". */
     reinitialiserCouleurs() {
-        this.cases.flat().forEach((c) => c.material.color.setHex(COULEURS.eau));
+        const eau = new THREE.Color(COULEURS.eau);
+        for (let i = 0; i < this.taille * this.taille; i++) this.cases.setColorAt(i, eau);
+        this.cases.instanceColor.needsUpdate = true;
     }
 }
+
+/* Formes et matériaux des marqueurs de tir : créés UNE fois et partagés par tous les marqueurs
+   (une grande partie en équipe peut en compter des centaines). */
+const FORMES = {
+    anneau: new THREE.RingGeometry(0.25, 0.42, 24),
+    boule: new THREE.SphereGeometry(0.2, 16, 12),
+    pion: new THREE.CylinderGeometry(0.12, 0.12, 0.35, 12),
+};
+const MATERIAUX = {
+    revele_occupe: new THREE.MeshBasicMaterial({ color: COULEURS.touche, side: THREE.DoubleSide }),
+    revele_vide: new THREE.MeshBasicMaterial({ color: COULEURS.valide, side: THREE.DoubleSide }),
+    touche: new THREE.MeshStandardMaterial({ color: COULEURS.touche, emissive: 0x991a12 }),
+    caisse: new THREE.MeshStandardMaterial({ color: COULEURS.caisse }),
+    rate: new THREE.MeshStandardMaterial({ color: COULEURS.rate }),
+};
 
 export class Scene3D {
     /**
      * @param {HTMLElement} conteneur  la <div> où placer le canvas
-     * @param {number} taille          taille des grilles (10 en 1v1)
+     * @param {number} taille          taille des grilles (10 en 1v1, jusqu'à 40 en 16v16)
      */
     constructor(conteneur, taille = 10) {
         this.conteneur = conteneur;
@@ -78,7 +121,7 @@ export class Scene3D {
 
         // 2. La caméra : 45° d'angle de vue, en hauteur et en biais, qui regarde le centre.
         //    Sa distance est calculée dans #redimensionner() pour que les 2 grilles tiennent à l'écran.
-        this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+        this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
         this.directionCamera = new THREE.Vector3(0, 1, 0.85).normalize();
 
         // 3. Le renderer
@@ -99,9 +142,10 @@ export class Scene3D {
         soleil.position.set(5, 15, 8);
         this.scene.add(soleil);
 
-        // L'océan sous les grilles
+        // L'océan sous les grilles (plus grand pour les grandes grilles)
+        const tailleOcean = Math.max(200, taille * 10);
         const ocean = new THREE.Mesh(
-            new THREE.PlaneGeometry(200, 200),
+            new THREE.PlaneGeometry(tailleOcean, tailleOcean),
             new THREE.MeshStandardMaterial({ color: 0x0a2440, roughness: 0.8 }),
         );
         ocean.rotation.x = -Math.PI / 2; // un plan est vertical par défaut : on le couche
@@ -136,7 +180,7 @@ export class Scene3D {
     #installerSouris() {
         const raycaster = new THREE.Raycaster();
         const souris = new THREE.Vector2();
-        const toutesLesCases = [...this.grilles.alliee.children, ...this.grilles.ennemie.children];
+        const toutesLesCases = [this.grilles.alliee.cases, this.grilles.ennemie.cases];
 
         const caseSousLaSouris = (evenement) => {
             const rect = this.renderer.domElement.getBoundingClientRect();
@@ -145,7 +189,9 @@ export class Scene3D {
             souris.y = -((evenement.clientY - rect.top) / rect.height) * 2 + 1;
             raycaster.setFromCamera(souris, this.camera);
             const touche = raycaster.intersectObjects(toutesLesCases, false)[0];
-            return touche ? touche.object.userData : null; // { grille, x, y }
+            if (!touche) return null;
+            // Sur un InstancedMesh, le rayon nous donne le numéro de l'instance (= de la case)
+            return this.grilles[touche.object.userData.grille].caseDepuisIndice(touche.instanceId); // { grille, x, y }
         };
 
         this.renderer.domElement.addEventListener('pointermove', (e) => this.onSurvol?.(caseSousLaSouris(e)));
@@ -165,7 +211,7 @@ export class Scene3D {
     /** Lettres (colonnes) et chiffres (lignes) autour d'une grille, comme au vrai jeu. */
     #ajouterCoordonnees(grille) {
         for (let i = 0; i < this.taille; i++) {
-            const lettre = creerTexte(LETTRES[i]);
+            const lettre = creerTexte(nomColonne(i));
             lettre.position.set(i, 0.1, -1);
             const chiffre = creerTexte(String(i + 1));
             chiffre.position.set(-1, 0.1, i);
@@ -183,11 +229,15 @@ export class Scene3D {
         // et toute la profondeur, selon l'angle de vue de la caméra.
         const angleVertical = THREE.MathUtils.degToRad(this.camera.fov);
         const angleHorizontal = 2 * Math.atan(Math.tan(angleVertical / 2) * this.camera.aspect);
-        const demiLargeur = this.taille + 3;
+        // (×1,1 : le bord de la grille le plus proche de la caméra paraît plus large, à cause de la perspective)
+        const demiLargeur = this.taille * 1.1 + 3;
         const demiProfondeur = this.taille * 0.6;
         const distance = 1.12 * Math.max(demiLargeur / Math.tan(angleHorizontal / 2), demiProfondeur / Math.tan(angleVertical / 2));
         this.camera.position.copy(this.directionCamera).multiplyScalar(distance);
         this.controles.maxDistance = distance * 1.5;
+        // Le brouillard suit la distance : sinon une grande grille (16v16) disparaîtrait dans la brume
+        this.scene.fog.near = distance * 0.9;
+        this.scene.fog.far = distance * 2.5;
     }
 
     #animer(temps) {
@@ -215,11 +265,14 @@ export class Scene3D {
 
     /* ------------------------- Objets du jeu ------------------------- */
 
-    /** Ajoute un bateau de `taille` cases, à partir de la case (x, y). */
-    ajouterNavire(nomGrille, x, y, taille, orientation, coule = false) {
+    /**
+     * Ajoute un bateau de `taille` cases, à partir de la case (x, y).
+     * allie = true : navire d'un coéquipier (couleur bleutée), en mode équipe.
+     */
+    ajouterNavire(nomGrille, x, y, taille, orientation, coule = false, allie = false) {
         const navire = new THREE.Group();
         const materiau = new THREE.MeshStandardMaterial({
-            color: coule ? COULEURS.coule : COULEURS.navire,
+            color: coule ? COULEURS.coule : allie ? COULEURS.navireAllie : COULEURS.navire,
             metalness: 0.6,
             roughness: 0.4,
         });
@@ -282,23 +335,14 @@ export class Scene3D {
     ajouterMarqueur(nomGrille, x, y, type) {
         let mesh;
         if (type === 'revele_occupe' || type === 'revele_vide') {
-            mesh = new THREE.Mesh(
-                new THREE.RingGeometry(0.25, 0.42, 24),
-                new THREE.MeshBasicMaterial({ color: type === 'revele_occupe' ? COULEURS.touche : COULEURS.valide, side: THREE.DoubleSide }),
-            );
+            mesh = new THREE.Mesh(FORMES.anneau, MATERIAUX[type]);
             mesh.rotation.x = -Math.PI / 2;
             mesh.position.set(x, 0.08, y);
         } else if (type === 'touche' || type === 'coule') {
-            mesh = new THREE.Mesh(
-                new THREE.SphereGeometry(0.2, 16, 12),
-                new THREE.MeshStandardMaterial({ color: COULEURS.touche, emissive: 0x991a12 }),
-            );
+            mesh = new THREE.Mesh(FORMES.boule, MATERIAUX.touche);
             mesh.position.set(x, 0.7, y);
         } else {
-            mesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.12, 0.12, 0.35, 12),
-                new THREE.MeshStandardMaterial({ color: type === 'caisse' ? COULEURS.caisse : COULEURS.rate }),
-            );
+            mesh = new THREE.Mesh(FORMES.pion, type === 'caisse' ? MATERIAUX.caisse : MATERIAUX.rate);
             mesh.position.set(x, 0.25, y);
         }
         this.grilles[nomGrille].add(mesh);

@@ -31,10 +31,12 @@ class Placement
      *
      * @param  array  $navires  [['type_bateau_id' => 1, 'x' => 0, 'y' => 0, 'orientation' => 'H'], ...]
      * @param  array  $caisses  [['x' => 3, 'y' => 4], ...]
+     * @param  array  $casesDesCoequipiers  ["x,y" => true] cases déjà prises par les navires des coéquipiers (grille commune)
+     * @param  array  $caissesDesCoequipiers  ["x,y" => true] cases où un coéquipier a déjà caché une caisse
      *
      * @throws ValidationException
      */
-    public static function verifier(array $navires, array $caisses, int $tailleGrille, Collection $types): void
+    public static function verifier(array $navires, array $caisses, int $tailleGrille, Collection $types, array $casesDesCoequipiers = [], array $caissesDesCoequipiers = []): void
     {
         // 1. Exactement un bateau de chaque type
         $idsEnvoyes = collect($navires)->pluck('type_bateau_id')->map(fn ($id) => (int) $id)->sort()->values();
@@ -53,6 +55,9 @@ class Placement
                 if (isset($occupees["$x,$y"])) {
                     self::erreur('navires', "Le {$type->nom} chevauche un autre navire.");
                 }
+                if (isset($casesDesCoequipiers["$x,$y"])) {
+                    self::erreur('navires', "Le {$type->nom} chevauche le navire d'un coéquipier.");
+                }
                 $occupees["$x,$y"] = true;
             }
         }
@@ -66,14 +71,19 @@ class Placement
             if (! self::dansLaGrille($caisse['x'], $caisse['y'], $tailleGrille) || isset($positions["{$caisse['x']},{$caisse['y']}"])) {
                 self::erreur('caisses', 'Position de caisse invalide.');
             }
+            if (isset($caissesDesCoequipiers["{$caisse['x']},{$caisse['y']}"])) {
+                self::erreur('caisses', 'Un coéquipier a déjà caché une caisse sur cette case.');
+            }
             $positions["{$caisse['x']},{$caisse['y']}"] = true;
         }
     }
 
-    /** Place une flotte au hasard (utilisé par l'IA). */
-    public static function flotteAleatoire(Collection $types, int $tailleGrille): array
+    /**
+     * Place une flotte au hasard (utilisé par l'IA).
+     * $occupees : cases déjà prises par des coéquipiers (["x,y" => true]).
+     */
+    public static function flotteAleatoire(Collection $types, int $tailleGrille, array $occupees = []): array
     {
-        $occupees = [];
         $navires = [];
 
         foreach ($types as $type) {
@@ -94,17 +104,31 @@ class Placement
         return $navires;
     }
 
-    /** Positions de caisses au hasard, toutes différentes. */
-    public static function caissesAleatoires(int $tailleGrille): array
+    /** Positions de caisses au hasard, toutes différentes (et pas sur celles des coéquipiers). */
+    public static function caissesAleatoires(int $tailleGrille, array $prises = []): array
     {
         $caisses = [];
         while (count($caisses) < self::NB_CAISSES) {
             $x = random_int(0, $tailleGrille - 1);
             $y = random_int(0, $tailleGrille - 1);
-            $caisses["$x,$y"] = ['x' => $x, 'y' => $y];
+            if (! isset($prises["$x,$y"])) {
+                $caisses["$x,$y"] = ['x' => $x, 'y' => $y];
+            }
         }
 
         return array_values($caisses);
+    }
+
+    /** Nom d'une colonne : 0 → A, 25 → Z, 26 → AA… (les grilles vont jusqu'à 40 colonnes en 16v16). */
+    public static function nomColonne(int $x): string
+    {
+        return $x < 26 ? chr(65 + $x) : chr(64 + intdiv($x, 26)).chr(65 + $x % 26);
+    }
+
+    /** Nom d'une case : (2, 4) → "C5". */
+    public static function nomCase(int $x, int $y): string
+    {
+        return self::nomColonne($x).($y + 1);
     }
 
     public static function dansLaGrille(int $x, int $y, int $taille): bool

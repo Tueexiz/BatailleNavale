@@ -7,6 +7,7 @@ use App\Models\ExemplaireArme;
 use App\Models\Navire;
 use App\Models\Participant;
 use App\Models\Partie;
+use App\Models\Salon;
 use App\Models\Serie;
 use App\Models\SerieDeclenchee;
 use App\Models\Tir;
@@ -62,16 +63,95 @@ class MoteurDeJeu
         });
     }
 
-    /** Enregistre la flotte et les caisses d'un participant. */
-    public function validerPlacement(Participant $participant, array $navires, array $caisses): void
+    /**
+     * Crée une partie en ligne depuis un salon (1v1 ou équipes NvN).
+     *
+     * - Grille : Partie::tailleGrillePour(joueurs par équipe) → 1v1 = 10, 2v2 = 15, 16v16 = 40.
+     * - Ordre des tours : on ALTERNE les équipes → E1 joueur 1, E2 joueur 1, E1 joueur 2, E2 joueur 2…
+     * - $completerAvecIa : les places vides sont prises par des IA, qui placent leur flotte tout de suite.
+     */
+    public static function creerPartieDepuisSalon(Salon $salon, bool $completerAvecIa = false): Partie
     {
-        if ($this->partie->statut !== 'placement' || $participant->placement_valide) {
-            throw ValidationException::withMessages(['placement' => 'Le placement est déjà validé.']);
-        }
+        return DB::transaction(function () use ($salon, $completerAvecIa) {
+            $partie = Partie::create([
+                'salon_id' => $salon->id,
+                'mode' => $salon->taille_equipe === 1 ? 'joueur' : 'equipe',
+                'taille_grille' => Partie::tailleGrillePour($salon->taille_equipe),
+                'statut' => 'placement',
+            ]);
 
-        Placement::verifier($navires, $caisses, $this->partie->taille_grille, TypeBateau::all());
+            // Les joueurs de chaque équipe, dans l'ordre d'arrivée dans le salon (null = une IA)
+            $equipes = [];
+            foreach ([1, 2] as $equipe) {
+                $joueurs = $salon->membres()->wherePivot('equipe', $equipe)
+                    ->orderByPivot('created_at')->orderBy('users.id')->get()->all();
+                while ($completerAvecIa && count($joueurs) < $salon->taille_equipe) {
+                    $joueurs[] = null;
+                }
+                $equipes[$equipe] = $joueurs;
+            }
 
-        DB::transaction(function () use ($participant, $navires, $caisses) {
+            // Ordre alterné : 0 = E1 n°1, 1 = E2 n°1, 2 = E1 n°2, 3 = E2 n°2…
+            $ordre = 0;
+            $ias = [];
+            for ($rang = 0; $rang < $salon->taille_equipe; $rang++) {
+                foreach ([1, 2] as $equipe) {
+                    $joueur = $equipes[$equipe][$rang] ?? null;
+                    $participant = $partie->participants()->create([
+                        'user_id' => $joueur?->id,
+                        'equipe' => $equipe,
+                        'est_ia' => $joueur === null,
+                        'ordre_tour' => $ordre++,
+                        'effets' => $joueur ? ['niveau_depart' => $joueur->niveau] : null,
+                    ]);
+                    if ($joueur === null) {
+                        $ias[] = $participant;
+                    }
+                }
+            }
+
+            // Les IA placent leur flotte au hasard, sans chevaucher leurs coéquipiers
+            $moteur = new self($partie);
+            foreach ($ias as $ia) {
+                $moteur->validerPlacement(
+                    $ia,
+                    Placement::flotteAleatoire(TypeBateau::orderBy('id')->get(), $partie->taille_grille, $moteur->casesDesNaviresDeLEquipe($ia->equipe)),
+                    Placement::caissesAleatoires($partie->taille_grille, $moteur->caissesDeLEquipe($ia->equipe)),
+                );
+            }
+
+            $salon->update(['statut' => 'en_partie']);
+            Salon::changerPresence($partie->participants()->whereNotNull('user_id')->pluck('user_id')->all(), 'en_partie');
+
+            return $partie;
+        });
+    }
+
+    /**
+     * Enregistre la flotte et les caisses d'un participant.
+     * En équipe, la grille est COMMUNE : on refuse un navire qui chevauche celui d'un coéquipier.
+     * Renvoie les événements des IA si la partie démarre et qu'une IA joue en premier.
+     */
+    public function validerPlacement(Participant $participant, array $navires, array $caisses): array
+    {
+        return DB::transaction(function () use ($participant, $navires, $caisses) {
+            // Verrou : deux coéquipiers qui valident en même temps ne peuvent pas se chevaucher
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+            $participant->refresh();
+
+            if ($this->partie->statut !== 'placement' || $participant->placement_valide) {
+                throw ValidationException::withMessages(['placement' => 'Le placement est déjà validé.']);
+            }
+
+            Placement::verifier(
+                $navires,
+                $caisses,
+                $this->partie->taille_grille,
+                TypeBateau::all(),
+                $this->casesDesNaviresDeLEquipe($participant->equipe),
+                $this->caissesDeLEquipe($participant->equipe),
+            );
+
             foreach ($navires as $navire) {
                 $participant->navires()->create([
                     'type_bateau_id' => $navire['type_bateau_id'],
@@ -97,12 +177,46 @@ class MoteurDeJeu
             }
 
             $participant->update(['placement_valide' => true]);
+            $this->cacheNavires = [];
 
             // Quand tout le monde a validé, la partie commence
             if ($this->partie->participants()->where('placement_valide', false)->doesntExist()) {
                 $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now()]);
+
+                // Rare : si c'est une IA qui ouvre le feu, elle joue tout de suite
+                return $this->faireJouerLesIA();
             }
+
+            return [];
         });
+    }
+
+    /** Cases ["x,y" => true] déjà occupées par les navires d'une équipe (sa grille commune). */
+    public function casesDesNaviresDeLEquipe(int $equipe): array
+    {
+        $cases = [];
+        foreach ($this->naviresFrais($equipe) as $navire) {
+            foreach ($navire->cases() as [$x, $y]) {
+                $cases["$x,$y"] = true;
+            }
+        }
+
+        return $cases;
+    }
+
+    /** Cases ["x,y" => true] où l'équipe a déjà posé une caisse (sur la grille adverse). */
+    public function caissesDeLEquipe(int $equipe): array
+    {
+        return Caisse::whereHas('poseur', fn ($q) => $q->where('partie_id', $this->partie->id)->where('equipe', $equipe))
+            ->get(['x', 'y'])->mapWithKeys(fn ($c) => ["{$c->x},{$c->y}" => true])->all();
+    }
+
+    /** Navires d'une équipe lus en base (sans le cache : ils changent pendant le placement). */
+    private function naviresFrais(int $equipe): Collection
+    {
+        return Navire::with('typeBateau')
+            ->whereHas('participant', fn ($q) => $q->where('partie_id', $this->partie->id)->where('equipe', $equipe))
+            ->get();
     }
 
     /* =====================================================================
@@ -127,7 +241,7 @@ class MoteurDeJeu
      * ===================================================================== */
 
     /**
-     * Le joueur tire sur (x, y). Ensuite, si c'est au tour de l'IA, elle joue.
+     * Le joueur tire sur (x, y). Ensuite, si c'est au tour d'une IA, elle joue.
      * Renvoie la liste des événements (pour l'affichage et les animations).
      */
     public function jouerTour(Participant $joueur, int $x, int $y): array
@@ -138,15 +252,21 @@ class MoteurDeJeu
 
             $evenements = $this->tirer($joueur, $x, $y);
 
-            // Tant que c'est au tour de l'IA, elle joue
-            while ($this->partie->statut === 'en_cours' && $this->participantActif()->est_ia) {
-                $ia = $this->participantActif();
-                [$iaX, $iaY] = IntelligenceArtificielle::choisirCase($ia, $this);
-                $evenements = array_merge($evenements, $this->tirer($ia, $iaX, $iaY));
-            }
-
-            return $evenements;
+            return array_merge($evenements, $this->faireJouerLesIA());
         });
+    }
+
+    /** Tant que c'est au tour d'une IA, elle joue. Renvoie leurs événements. */
+    public function faireJouerLesIA(): array
+    {
+        $evenements = [];
+        while ($this->partie->statut === 'en_cours' && $this->participantActif()->est_ia) {
+            $ia = $this->participantActif();
+            [$iaX, $iaY] = IntelligenceArtificielle::choisirCase($ia, $this);
+            $evenements = array_merge($evenements, $this->tirer($ia, $iaX, $iaY));
+        }
+
+        return $evenements;
     }
 
     /** Un tir (normal ou arme spéciale) d'un participant. */
@@ -181,7 +301,7 @@ class MoteurDeJeu
                 : ArmesSpeciales::cases($arme->effet, $x, $y, $taille);
 
             $navireArme->update(['compteur_recharge' => 0]);
-            $evenements[] = ['type' => 'arme', 'equipe' => $tireur->equipe, 'nom' => $arme->nom, 'navire' => $navireArme->typeBateau->nom];
+            $evenements[] = ['type' => 'arme', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'nom' => $arme->nom, 'navire' => $navireArme->typeBateau->nom];
             $typeTir = 'arme';
             $armeId = $arme->id;
         } else {
@@ -237,7 +357,7 @@ class MoteurDeJeu
         if ($tireur->effet('tirs_bonus') > 0) {
             $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') - 1);
             $tireur->save();
-            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'restants' => $tireur->effet('tirs_bonus')];
+            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'restants' => $tireur->effet('tirs_bonus')];
         } else {
             $this->partie->increment('numero_tour');
         }
@@ -268,7 +388,7 @@ class MoteurDeJeu
             'numero_tour' => $this->partie->numero_tour,
         ]);
 
-        $evenement = ['type' => 'tir', 'equipe' => $tireur->equipe, 'x' => $x, 'y' => $y, 'resultat' => $resultat, 'caisse' => (bool) $caisse];
+        $evenement = ['type' => 'tir', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'x' => $x, 'y' => $y, 'resultat' => $resultat, 'caisse' => (bool) $caisse];
 
         // Statistiques : chaque case visée compte comme un tir (la précision reste <= 100 %)
         $tireur->nb_tirs++;
@@ -354,7 +474,7 @@ class MoteurDeJeu
                 'serie_id' => $serie->id,
                 'numero_tour' => $this->partie->numero_tour,
             ]);
-            $evenement = ['type' => 'serie', 'equipe' => $tireur->equipe, 'nom' => $serie->nom, 'description' => $serie->description];
+            $evenement = ['type' => 'serie', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'nom' => $serie->nom, 'description' => $serie->description];
 
             switch ($serie->effet) {
                 case 'revele_3x3': // Éclaireurs : une zone 3×3 au hasard parmi les cases pas encore visées
@@ -400,9 +520,31 @@ class MoteurDeJeu
             ->where('est_coule', false)->doesntExist();
     }
 
+    /**
+     * Abandon : défaite pour l'équipe du joueur, victoire pour l'autre équipe.
+     * En équipe, un abandon fait perdre toute l'équipe (on ne peut pas jouer à sa place).
+     */
+    public function abandonner(Participant $joueur): void
+    {
+        DB::transaction(function () use ($joueur) {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+            if ($this->partie->statut === 'terminee') {
+                throw ValidationException::withMessages(['partie' => 'La partie est déjà terminée.']);
+            }
+
+            $joueur->definirEffet('abandon', true); // pour l'écran de fin
+            $joueur->save();
+            $this->terminer($this->equipeAdverse($joueur));
+        });
+    }
+
     private function terminer(int $equipeGagnante): void
     {
         $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now()]);
+
+        // Partie en ligne : le salon se rouvre pour une revanche, les joueurs ne sont plus "en partie"
+        $this->partie->salon?->rouvrir();
+        Salon::changerPresence($this->partie->participants()->whereNotNull('user_id')->pluck('user_id')->all(), 'en_ligne');
 
         foreach ($this->partie->participants()->whereNotNull('user_id')->with('user')->get() as $participant) {
             $bareme = $participant->equipe === $equipeGagnante ? self::VICTOIRE : self::DEFAITE;
@@ -465,6 +607,16 @@ class MoteurDeJeu
             $revelees["$x,$y"] = ['x' => $x, 'y' => $y, 'occupe' => (bool) $this->navireEn($cible, $x, $y)];
         }
         $participant->definirEffet('revelees', $revelees);
+    }
+
+    /** Le nom affiché d'un participant : son pseudo, ou « IA » (« IA 3 » s'il y en a plusieurs). */
+    public static function nomDe(Participant $participant): string
+    {
+        if ($participant->user_id) {
+            return $participant->user->pseudo;
+        }
+
+        return $participant->partie->mode === 'ia' ? 'IA' : 'IA '.($participant->ordre_tour + 1);
     }
 
     public static function decrireNavire(Navire $navire): array

@@ -53,3 +53,17 @@ Retour : [[00 - Accueil]]
 **Prochaines étapes**
 1. 1v1 en ligne avec Reverb (`TirEffectue`), salon (06)
 2. Présence des amis en temps réel
+
+### Multijoueur (2026-12-17) → [[Salon et multijoueur]]
+- **Salon (maquette 06)** : créer en 1v1 ou NvN (2 à 16), code court, liste des salons ouverts, équipes, prêt, expulsion, transfert de l'hôte, compléter avec des IA, invitation par pseudo
+- **1v1 en ligne** : `TirEffectue` sur le canal privé `partie.{id}`, écran d'attente débloqué par `PartieDemarree`, indicateur « À toi de jouer » / « Tour de l'adversaire », abandon, écrans de fin adaptés (revanche au salon)
+- **Sécurité** : on ne diffuse que les événements publics (liste blanche) ; chacun recharge son état avec `GET /parties/{id}/etat`
+- **Équipes** : grille commune par équipe (`ceil(10 × √n)`, 40×40 en 16v16), une flotte par joueur sans chevauchement entre coéquipiers, tours alternés, un joueur coulé continue de tirer
+- **3D** : cases en `InstancedMesh` (2 objets au lieu de 3 200 en 16v16), colonnes AA, AB…, navires alliés en bleu
+- Vérifié dans 2 navigateurs (Playwright) : salon, attente, tirs alternés mis à jour sans rechargement ; et un 16v16 avec 30 IA
+- 74 tests OK (31 nouveaux)
+
+**Prochaines étapes**
+1. Fusionner avec la boutique / l'inventaire / les amis (inviter un ami depuis sa liste)
+2. Chrono de tour et gestion d'un joueur déconnecté
+3. `hors_ligne` à la déconnexion
