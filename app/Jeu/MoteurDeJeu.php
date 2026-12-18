@@ -81,6 +81,8 @@ class MoteurDeJeu
                 'mode' => $salon->taille_equipe === 1 ? 'joueur' : 'equipe',
                 'taille_grille' => Partie::tailleGrillePour($salon->taille_equipe),
                 'statut' => 'placement',
+                // Chrono de placement : passé cette heure, placement automatique (cf. placementExpire)
+                'fin_placement_at' => now()->addSeconds(config('jeu.chrono.duree_placement')),
             ]);
 
             // Les joueurs de chaque équipe, dans l'ordre d'arrivée dans le salon (null = une IA)
@@ -184,7 +186,7 @@ class MoteurDeJeu
 
             // Quand tout le monde a validé, la partie commence
             if ($this->partie->participants()->where('placement_valide', false)->doesntExist()) {
-                $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now()]);
+                $this->partie->update(['statut' => 'en_cours', 'numero_tour' => 1, 'debut_at' => now(), 'fin_placement_at' => null]);
                 // Point de départ du « signe de vie » : le placement a pu durer plus d'une minute
                 $this->partie->participants()->where('est_ia', false)->update(['derniere_activite_at' => now()]);
 
@@ -196,6 +198,51 @@ class MoteurDeJeu
             }
 
             return [];
+        });
+    }
+
+    /**
+     * Le CHRONO DE PLACEMENT est écoulé : chaque joueur qui n'a pas validé reçoit
+     * une flotte et des caisses au hasard (valides, sans chevaucher ses coéquipiers),
+     * puis la partie démarre (validerPlacement s'en charge quand le dernier est placé).
+     *
+     * Même principe que tempsEcoule() : le SERVEUR vérifie l'heure, et le verrou
+     * (lockForUpdate) rend l'appel IDEMPOTENT. Si deux navigateurs appellent en même
+     * temps, le 2e attend, relit la partie, voit qu'elle n'est plus en placement → refus.
+     *
+     * Renvoie ['places' => participants placés automatiquement, 'evenements' => tirs des IA].
+     */
+    public function placementExpire(): array
+    {
+        return DB::transaction(function () {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+
+            if ($this->partie->statut !== 'placement' || $this->partie->fin_placement_at === null) {
+                throw ValidationException::withMessages(['chrono' => 'Pas de chrono de placement dans cette partie.']);
+            }
+            if (now()->lessThan($this->partie->fin_placement_at)) {
+                throw ValidationException::withMessages(['chrono' => 'Le temps de placement n\'est pas encore écoulé.']);
+            }
+
+            $places = [];
+            $evenements = [];
+            $types = TypeBateau::orderBy('id')->get();
+            foreach ($this->partie->participants()->where('placement_valide', false)->orderBy('ordre_tour')->get() as $retardataire) {
+                // Pour l'écran de bataille : « ta flotte a été placée automatiquement »
+                $retardataire->definirEffet('placement_auto', true);
+                $retardataire->save();
+
+                // Mêmes outils que l'IA : on évite les navires et les caisses des coéquipiers
+                $evenements = $this->validerPlacement(
+                    $retardataire,
+                    Placement::flotteAleatoire($types, $this->partie->taille_grille, $this->casesDesNaviresDeLEquipe($retardataire->equipe)),
+                    Placement::caissesAleatoires($this->partie->taille_grille, $this->caissesDeLEquipe($retardataire->equipe)),
+                );
+                $places[] = $retardataire;
+            }
+
+            // Le dernier placement a démarré la partie (et lancé le chrono du premier tour)
+            return ['places' => $places, 'evenements' => $evenements];
         });
     }
 

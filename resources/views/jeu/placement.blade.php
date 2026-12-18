@@ -10,6 +10,9 @@
         // Partie en ligne : de quoi écouter Reverb et recharger les navires des coéquipiers
         'partieId' => $partie->mode === 'ia' ? null : $partie->id,
         'urlAllies' => $partie->mode === 'ia' ? null : route('parties.allies', $partie),
+        'urlPartie' => route('parties.show', $partie),
+        // Chrono de placement (null contre l'IA)
+        'chrono' => $chrono,
     ]))" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 lg:grid-cols-[1fr_300px]">
 
         {{-- Scène 3D --}}
@@ -26,6 +29,7 @@
 
         {{-- Panneau de contrôle --}}
         <aside class="panneau p-5 space-y-5 h-fit">
+            @include('jeu.partials.chrono-placement')
             @if ($partie->mode === 'equipe')
                 {{-- Mode équipe : grille commune, on ne pose pas sur les navires des coéquipiers --}}
                 <div class="rounded-md border border-acier p-3 text-sm space-y-1">

@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Réglages du jeu : chrono de tour et gestion des déconnexions.
+ * Réglages du jeu : chronos (tour, placement) et gestion des déconnexions.
  * Les valeurs peuvent être changées dans le .env (utile pour les tests de bout en bout,
  * où l'on raccourcit les délais pour ne pas attendre une minute).
  */
@@ -12,6 +12,8 @@ return [
         'duree_tour' => (int) env('JEU_DUREE_TOUR', 30),
         // Durée d'un tour sous l'effet de la série « Pression »
         'duree_tour_reduite' => (int) env('JEU_DUREE_TOUR_REDUITE', 10),
+        // Temps laissé pour placer sa flotte en ligne (secondes). Ensuite : placement automatique.
+        'duree_placement' => (int) env('JEU_DUREE_PLACEMENT', 90),
     ],
 
     'deconnexion' => [

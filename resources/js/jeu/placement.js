@@ -5,8 +5,9 @@
  *   x-data="placement({ taille: 10, flotte: [...], url: '/parties/1/placement' })"
  */
 import { NB_CAISSES, casesDuNavire, placementValide } from './reglesPlacement';
+import { chronoPlacement } from './chronoPlacement';
 
-export function placement({ taille = 10, flotte, url, allies = { navires: [], caisses: [], joueurs: [] }, urlAllies = null, partieId = null }) {
+export function placement({ taille = 10, flotte, url, allies = { navires: [], caisses: [], joueurs: [] }, urlAllies = null, partieId = null, chrono = null, urlPartie = null }) {
     // La flotte vient du serveur (table types_bateaux) : { id, nom, taille }
     const FLOTTE = flotte;
 
@@ -25,6 +26,8 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
         valide: false,
         envoi: false,
         erreur: null,
+        // Chrono de placement (en ligne) : compte à rebours, puis placement automatique par le serveur
+        ...chronoPlacement(chrono),
 
         /** Index du prochain bateau à poser (null quand tout est posé). */
         get indexNavire() {
@@ -49,10 +52,15 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
             scene.onClic = (c) => this.cliquer(c);
             this.dessinerAllies();
 
-            // Partie en ligne : on écoute les validations des autres joueurs
+            // Partie en ligne : on écoute les validations des autres joueurs, et le départ de la partie
+            // (quand le chrono expire, le serveur place ma flotte au hasard et démarre la partie)
             if (partieId && urlAllies) {
-                window.Echo.private(`partie.${partieId}`).listen('PlacementValide', () => this.rechargerAllies());
+                window.Echo.private(`partie.${partieId}`)
+                    .listen('PlacementValide', () => this.rechargerAllies())
+                    .listen('PartieDemarree', () => (window.location = urlPartie))
+                    .listen('PartieTerminee', (e) => (window.location = e.url));
             }
+            this.demarrerChronoPlacement();
 
             // Touche R pour tourner le bateau
             window.addEventListener('keydown', (e) => {

@@ -6,10 +6,15 @@
  *  - PlacementValide : un autre joueur a validé → on recharge la liste ;
  *  - PartieDemarree  : tout le monde a validé → direction la bataille.
  * Aucun rechargement de page : l'écran se débloque tout seul.
+ * Le chrono de placement est affiché ici aussi : à 0, n'importe quel joueur prévient le serveur.
  */
-export function attente({ etat, urlEtat, urlPartie }) {
+import { chronoPlacement } from './chronoPlacement';
+
+export function attente({ etat, urlEtat, urlPartie, chrono = null }) {
     return {
         etat,
+        // Chrono de placement : à 0, le serveur place les retardataires au hasard
+        ...chronoPlacement(chrono),
 
         get nbValides() {
             return this.etat.participants.filter((p) => p.placementValide).length;
@@ -22,6 +27,7 @@ export function attente({ etat, urlEtat, urlPartie }) {
                 .listen('PlacementValide', () => this.recharger())
                 .listen('PartieDemarree', (e) => (window.location = e.url))
                 .listen('PartieTerminee', (e) => (window.location = e.url));
+            this.demarrerChronoPlacement();
         },
 
         async recharger() {
