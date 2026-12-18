@@ -26,7 +26,16 @@ Broadcast::channel('salon.{salon}', function ($user, Salon $salon) {
     return ['id' => $user->id, 'pseudo' => $user->pseudo];
 });
 
-// Canal PRIVÉ d'une partie : seuls les participants peuvent écouter les tirs.
+// Canal d'une partie : seuls les participants y ont droit. Il sert deux fois :
+//  - en PRIVÉ ("private-partie.{id}") pour recevoir les tirs ;
+//  - en PRÉSENCE ("presence-partie.{id}") pour voir tout de suite qui a la page ouverte
+//    (affichage « déconnecté / reconnecté »). Ce qu'on renvoie est visible des autres.
+// La DÉCISION (forfait, joueur absent) ne dépend pas de ce canal mais du heartbeat.
 Broadcast::channel('partie.{partie}', function ($user, Partie $partie) {
-    return $partie->participants()->where('user_id', $user->id)->exists();
+    $participant = $partie->participants()->where('user_id', $user->id)->first();
+    if (! $participant) {
+        return false;
+    }
+
+    return ['id' => $user->id, 'participantId' => $participant->id, 'pseudo' => $user->pseudo];
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\Salon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +28,7 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
+        $request->user()->noterActivite(forcer: true); // repasse « en ligne »
 
         return redirect()->intended(route('accueil', absolute: false));
     }
@@ -36,6 +38,9 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        // Déconnexion volontaire : le joueur apparaît tout de suite « hors ligne » chez ses amis
+        Salon::changerPresence([$request->user()->id], 'hors_ligne');
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

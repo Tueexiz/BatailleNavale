@@ -7,6 +7,8 @@
             <p class="titre-section !text-alerte">
                 @if ($abandon)
                     {{ $abandon->id === $moi->id ? 'Tu as abandonné' : \App\Jeu\MoteurDeJeu::nomDe($abandon).' a abandonné' }}
+                @elseif ($forfait)
+                    Défaite par forfait : {{ $partie->mode === 'equipe' ? 'ton équipe était déconnectée' : 'tu étais déconnecté' }}
                 @else
                     {{ $partie->mode === 'equipe' ? 'La flotte de ton équipe a sombré' : 'Ta flotte a sombré' }}
                 @endif

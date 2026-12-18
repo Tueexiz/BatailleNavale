@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /** Un joueur (ou l'IA) dans une partie donnée. */
 class Participant extends Model
@@ -15,7 +16,7 @@ class Participant extends Model
 
     protected function casts(): array
     {
-        return ['est_ia' => 'boolean', 'placement_valide' => 'boolean', 'effets' => 'array'];
+        return ['est_ia' => 'boolean', 'placement_valide' => 'boolean', 'effets' => 'array', 'derniere_activite_at' => 'datetime'];
     }
 
     public function partie(): BelongsTo
@@ -65,6 +66,47 @@ class Participant extends Model
         $effets = $this->effets ?? [];
         $effets[$cle] = $valeur;
         $this->effets = $effets;
+    }
+
+    /* =====================================================================
+     * Présence (cf. obsidian/Chrono et déconnexion.md)
+     * ===================================================================== */
+
+    /**
+     * Le joueur donne signe de vie (heartbeat, tir...).
+     * $actif = il a vraiment fait quelque chose (souris, clavier) : on remet alors
+     * son compteur de tours manqués à 0. Un onglet ouvert mais abandonné ne suffit pas.
+     */
+    public function signeDeVie(bool $actif = true): void
+    {
+        $this->derniere_activite_at = now();
+        if ($actif) {
+            $this->tours_manques = 0;
+        }
+        $this->save();
+        $this->user?->noterActivite(forcer: true);
+    }
+
+    /**
+     * Le serveur considère-t-il ce joueur comme DÉCONNECTÉ ?
+     *  - il a laissé passer 3 tours d'affilée, OU
+     *  - il n'a plus donné signe de vie depuis plus de 60 s.
+     * Une IA n'est jamais déconnectée.
+     */
+    public function estDeconnecte(): bool
+    {
+        return ! $this->est_ia && now()->greaterThan($this->deconnecteA());
+    }
+
+    /** À partir de quand ce joueur sera déconnecté s'il ne donne plus signe de vie. */
+    public function deconnecteA(): Carbon
+    {
+        if ($this->tours_manques >= config('jeu.deconnexion.tours_manques_max')) {
+            return now()->subSecond(); // déjà déconnecté
+        }
+        $dernierSigne = $this->derniere_activite_at ?? $this->created_at;
+
+        return $dernierSigne->copy()->addSeconds(config('jeu.deconnexion.delai_inactivite'));
     }
 
     /** DECLENCHER */

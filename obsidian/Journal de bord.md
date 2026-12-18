@@ -67,3 +67,16 @@ Retour : [[00 - Accueil]]
 1. Fusionner avec la boutique / l'inventaire / les amis (inviter un ami depuis sa liste)
 2. Chrono de tour et gestion d'un joueur déconnecté
 3. `hors_ligne` à la déconnexion
+
+### Chrono et déconnexion (2026-12-17) → [[Chrono et déconnexion]]
+- **Chrono de tour** en ligne : 30 s (10 s pendant 3 tours sous « Pression »). Le serveur stocke l'échéance (`parties.fin_tour_at`) ; le navigateur affiche une barre (rouge sous 5 s) en corrigeant le décalage d'horloge
+- **Temps écoulé** : `POST /parties/{id}/temps-ecoule`, vérifié par le serveur, idempotent grâce au verrou `lockForUpdate` ; événement `TourPasse` ; commande `parties:verifier-chronos` planifiée chaque minute (filet de sécurité)
+- **Déconnexion** : heartbeat toutes les 15 s (site, salon, partie) ; déconnecté = 3 tours manqués ou 60 s sans signe de vie ; bandeau « Adversaire déconnecté » avec compte à rebours puis victoire par forfait (vérifiée côté serveur) ; en équipe, les tours d'un absent passent au chrono
+- **Présence** : `hors_ligne` au logout, « en ligne » si activité de moins de 2 min (liste d'amis) ; membres inactifs retirés du salon avec transfert d'hôte
+- **Brouillage radar** contre un humain : résultats masqués dans l'état envoyé par le serveur (« ? » en 3D), révélés au tour suivant
+- E2E Playwright en 2 navigateurs : chrono, tour passé, onglet fermé → forfait ; brouillage
+- 112 tests OK (19 nouveaux)
+
+**Prochaines étapes**
+1. Chrono pendant le placement
+2. Remplacer un joueur déconnecté par une IA en équipe ?

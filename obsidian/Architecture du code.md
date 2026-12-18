@@ -16,8 +16,11 @@ app/
   Http/Controllers/ProfilController.php    profil, statistiques, historique (maquette 05)
   Http/Controllers/InventaireController.php  équiper / déséquiper une arme
   Http/Controllers/AmiController.php       demandes d'amis
+  Http/Controllers/PresenceController.php  heartbeat de toutes les pages (POST /presence) → [[Chrono et déconnexion]]
+  Http/Middleware/NoterActivite.php         note l'activité du joueur (statut « en ligne »), 1 écriture / minute max
   Http/Requests/Auth/LoginRequest.php       connexion par pseudo OU email
   Models/                                   1 modèle par entité du [[MCD]]
+config/jeu.php                              réglages : durée du tour, heartbeat, délais de déconnexion
 database/
   migrations/                               tables (MLD)
   seeders/CatalogueSeeder.php               bateaux, armes, séries
@@ -44,6 +47,7 @@ resources/
     layouts/                                    gabarits app / guest / navigation
 routes/web.php                              toutes les pages
 routes/channels.php                         qui peut écouter quel canal Reverb
+routes/console.php                          commande parties:verifier-chronos (planifiée chaque minute)
 tailwind.config.js                          charte graphique (couleurs abysse, coque, radar, or…)
 tests/Feature/                              tests automatiques
 ```
@@ -63,3 +67,6 @@ Polices : **Russo One** (titres), **Figtree** (texte).
 ## Gameplay codé
 - Courbe d'XP : `User::xpRequise()` → `100 × n^1,5` ; `User::gagnerXp()` gère les montées de plusieurs niveaux
 - Taille de grille en équipe : `Partie::tailleGrillePour(n)` → `ceil(10 × √n)` (1v1 = 10, 2v2 = 15, 16v16 = 40)
+- Chrono de tour : `MoteurDeJeu::debutDeTour()` (échéance `parties.fin_tour_at`), `MoteurDeJeu::tempsEcoule()` (verrou, idempotent) → [[Chrono et déconnexion]]
+- Déconnexion : `Participant::estDeconnecte()`, `MoteurDeJeu::reclamerForfait()`, `Salon::retirerLesInactifs()`, accesseur `User::presence`
+- Brouillage contre un humain : `effets.tirs_brouilles`, masqué dans `EtatPartie::pour()`

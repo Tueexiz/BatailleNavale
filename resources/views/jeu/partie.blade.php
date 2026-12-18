@@ -2,7 +2,14 @@
 <x-app-layout>
     <x-slot name="titre">Bataille</x-slot>
 
-    <div x-data="partie(@js(['etat' => $etat, 'urlTir' => route('parties.tirer', $partie), 'urlEtat' => route('parties.etat', $partie)]))"
+    <div x-data="partie(@js([
+            'etat' => $etat,
+            'urlTir' => route('parties.tirer', $partie),
+            'urlEtat' => route('parties.etat', $partie),
+            'urlTempsEcoule' => route('parties.temps-ecoule', $partie),
+            'urlPresence' => route('parties.presence', $partie),
+            'urlForfait' => route('parties.forfait', $partie),
+         ]))"
          class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 grid gap-6 xl:grid-cols-[1fr_340px]">
 
         <div class="space-y-4">
@@ -31,6 +38,49 @@
                 </div>
             </div>
 
+            {{-- CHRONO du tour (en ligne) : calculé à partir de l'échéance envoyée par le serveur --}}
+            <template x-if="avecChrono">
+                <div class="panneau px-5 py-3" id="chrono">
+                    <div class="flex justify-between text-xs uppercase tracking-widest mb-1.5">
+                        <span :class="monTour ? 'text-radar' : 'text-slate-400'"
+                              x-text="(monTour ? 'Ton temps' : 'Temps de ' + (etat.partie.joueurActif?.nom ?? '…')) + (chronoReduit ? ' · Pression !' : '')"></span>
+                        <span class="font-titre text-base" :class="secondesRestantes <= 5 ? 'text-alerte' : 'text-slate-100'"
+                              x-text="Math.ceil(secondesRestantes) + ' s'" data-chrono></span>
+                    </div>
+                    <div class="h-2.5 rounded-full bg-abysse border border-acier overflow-hidden">
+                        <div class="h-full rounded-full transition-[width] duration-200 ease-linear"
+                             :class="secondesRestantes <= 5 ? 'bg-alerte animate-pulse' : (monTour ? 'bg-radar' : 'bg-slate-400')"
+                             :style="`width: ${pourcentageChrono}%`"></div>
+                    </div>
+                </div>
+            </template>
+
+            {{-- Adversaire déconnecté : compte à rebours, puis victoire par forfait (vérifiée par le serveur) --}}
+            <template x-if="adversaireDeconnecte">
+                <div class="panneau px-5 py-4 border-alerte/60 flex flex-wrap items-center justify-between gap-3" id="deconnexion">
+                    <div>
+                        <p class="font-titre uppercase tracking-widest text-alerte" x-text="texteDeconnexion"></p>
+                        <p class="text-sm text-slate-400" x-show="!forfaitPret">
+                            Victoire par forfait possible dans <span class="text-slate-100 font-titre" x-text="secondesAvantForfait + ' s'"></span>
+                            s'il ne revient pas. Ses tours passent au chrono.
+                        </p>
+                        <p class="text-sm text-slate-400" x-show="forfaitPret">Il n'est pas revenu à temps.</p>
+                    </div>
+                    <button type="button" class="px-5 py-2.5 rounded-md font-titre text-sm uppercase tracking-widest bg-radar text-abysse border border-radar hover:brightness-110 disabled:opacity-50" x-show="forfaitPret" :disabled="forfaitEnCours"
+                            @click="reclamerForfait()">Réclamer la victoire</button>
+                </div>
+            </template>
+
+            {{-- Brouillage radar subi : mes résultats sont masqués par le serveur --}}
+            <template x-if="etat.moi.brouillage > 0 || etat.moi.brouille">
+                <div class="panneau px-5 py-3 border-purple-400/60 text-sm text-purple-300">
+                    <span class="font-titre uppercase tracking-widest">Radar brouillé</span> :
+                    <span x-text="etat.moi.brouillage > 0
+                        ? `le résultat de tes ${etat.moi.brouillage} prochain(s) tir(s) restera caché (?).`
+                        : 'résultats cachés jusqu\'à ton prochain tour.'"></span>
+                </div>
+            </template>
+
             {{-- Scène 3D --}}
             <div class="panneau relative overflow-hidden">
                 <div class="absolute top-3 inset-x-0 flex justify-around pointer-events-none z-10">
@@ -56,6 +106,7 @@
                     <span class="flex items-center gap-1.5"><span class="w-2 h-3 rounded-sm bg-or"></span>Caisse lootée</span>
                     <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full border-2 border-alerte"></span>Navire détecté</span>
                     <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full border-2 border-radar"></span>Eau détectée</span>
+                    <span class="flex items-center gap-1.5" x-show="enLigne"><span class="text-purple-400 font-bold">?</span>Brouillé</span>
                 </div>
             </div>
 
@@ -75,7 +126,8 @@
                                     <span class="inline-block w-2 h-2 rounded-full me-1" :class="p.equipe === etat.moi.equipe ? 'bg-radar' : 'bg-alerte'"></span>
                                     <span x-text="p.nom + (p.id === etat.moi.id ? ' (toi)' : '')" :class="p.flotteCoulee && 'line-through opacity-60'"></span>
                                 </span>
-                                <span class="text-xs text-slate-500" x-text="p.flotteCoulee ? 'flotte coulée' : ('équipe ' + p.equipe)"></span>
+                                <span class="text-xs" :class="sembleAbsent(p) ? 'text-alerte' : 'text-slate-500'"
+                                      x-text="sembleAbsent(p) ? 'déconnecté' : (p.flotteCoulee ? 'flotte coulée' : ('équipe ' + p.equipe))"></span>
                             </li>
                         </template>
                     </ol>
@@ -86,20 +138,20 @@
             <section class="panneau p-5">
                 <div class="flex justify-between items-baseline">
                     <h2 class="titre-section">Série de tirs</h2>
-                    <span class="font-titre text-2xl" x-text="etat.moi.serie"></span>
+                    <span class="font-titre text-2xl" x-text="etat.moi.serie ?? '?'"></span>
                 </div>
                 <div class="relative mt-3 h-3 rounded-full bg-abysse border border-acier">
                     <div class="h-full rounded-full bg-gradient-to-r from-radar to-or transition-all duration-500" :style="`width: ${jaugeSerie}%`"></div>
                     <template x-for="serie in etat.series" :key="serie.nom">
                         <span class="absolute -top-1 w-0.5 h-5"
-                              :class="etat.moi.serie >= serie.tirs_requis ? 'bg-or' : 'bg-slate-500'"
+                              :class="(etat.moi.serie ?? 0) >= serie.tirs_requis ? 'bg-or' : 'bg-slate-500'"
                               :style="`left: ${serie.tirs_requis / etat.series[etat.series.length - 1].tirs_requis * 100}%`"></span>
                     </template>
                 </div>
                 <ul class="mt-4 space-y-1.5 text-sm">
                     <template x-for="serie in etat.series" :key="serie.nom">
                         <li class="flex justify-between" :title="serie.description"
-                            :class="etat.moi.serie >= serie.tirs_requis ? 'text-or' : 'text-slate-400'">
+                            :class="(etat.moi.serie ?? 0) >= serie.tirs_requis ? 'text-or' : 'text-slate-400'">
                             <span x-text="serie.nom"></span>
                             <span x-text="serie.tirs_requis + ' touches'"></span>
                         </li>
@@ -134,8 +186,8 @@
             {{-- Statistiques --}}
             <section class="panneau p-5 grid grid-cols-3 gap-3 text-center">
                 <div><div class="font-titre text-xl" x-text="etat.moi.tirs"></div><div class="text-xs text-slate-400">tirs</div></div>
-                <div><div class="font-titre text-xl" x-text="precision + '%'"></div><div class="text-xs text-slate-400">précision</div></div>
-                <div><div class="font-titre text-xl text-or" x-text="'+' + etat.moi.monnaie"></div><div class="text-xs text-slate-400">pièces</div></div>
+                <div><div class="font-titre text-xl" x-text="precision"></div><div class="text-xs text-slate-400">précision</div></div>
+                <div><div class="font-titre text-xl text-or" x-text="'+' + (etat.moi.monnaie ?? '?')"></div><div class="text-xs text-slate-400">pièces</div></div>
             </section>
 
             {{-- Journal de bord --}}

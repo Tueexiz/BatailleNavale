@@ -41,7 +41,7 @@ Après chaque tir humain, `faireJouerLesIA()` fait jouer les IA tant que c'est l
 ## L'IA : stratégie « chasse / cible »
 - **Cible** : elle a touché un navire pas encore coulé → elle tire sur les cases voisines. Si 2 touches sont alignées, elle continue dans cet axe.
 - **Chasse** : sinon, elle tire au hasard sur **une case sur deux (damier)**. Le plus petit navire fait 2 cases, il touche forcément une case noire du damier : ça divise les recherches par 2.
-- **Aveuglée** (Brouillage / Pression du joueur) : tir au hasard pendant quelques tours.
+- **Aveuglée** (Brouillage / Pression du joueur) : tir au hasard pendant quelques tours. Contre un humain, ces séries ont un autre effet (résultats masqués, chrono réduit) → [[Chrono et déconnexion]]
 
 ## Armes spéciales
 - Chaque tir **normal** recharge de +1 les armes des navires **à flot**

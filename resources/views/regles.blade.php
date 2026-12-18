@@ -47,9 +47,9 @@
             <p>Enchaîne les tirs réussis sans rater (toucher un navire ou ramasser une caisse) pour débloquer des bonus :</p>
             <ul class="list-disc ps-6 text-slate-300">
                 <li><strong>3 : Éclaireurs</strong>, une zone 3×3 de la grille ennemie est révélée.</li>
-                <li><strong>5 : Brouillage radar</strong>, l'adversaire tire à l'aveugle pendant 2 tours.</li>
+                <li><strong>5 : Brouillage radar</strong>, l'adversaire ne voit pas le résultat de ses 2 prochains tirs (case marquée <span class="text-purple-300 font-bold">?</span>) ; tout est révélé à son tour suivant. Contre l'IA : elle tire au hasard pendant 2 tours.</li>
                 <li><strong>7 : Barrage</strong>, 3 tirs gratuits d'affilée.</li>
-                <li><strong>9 : Pression</strong>, l'adversaire a moins de temps pour réfléchir (contre l'IA : elle tire au hasard pendant 3 tours).</li>
+                <li><strong>9 : Pression</strong>, en ligne, le chrono de l'adversaire passe à <strong>10 s</strong> pendant 3 tours (contre l'IA : elle tire au hasard pendant 3 tours).</li>
             </ul>
             <p class="text-slate-400 text-sm">Un tir dans l'eau remet la série à zéro.</p>
         </section>
@@ -63,6 +63,17 @@
                 <li>Les équipes jouent <strong>à tour de rôle</strong>, un joueur à la fois : équipe 1 joueur 1, équipe 2 joueur 1, équipe 1 joueur 2…</li>
                 <li>Si ta flotte est coulée, tu <strong>continues de tirer</strong> à ton tour pour aider ton équipe (mais tu perds tes armes spéciales).</li>
                 <li>L'équipe qui coule <strong>toutes</strong> les flottes adverses gagne. Abandonner fait perdre toute son équipe.</li>
+            </ul>
+        </section>
+
+        <section class="panneau p-6 space-y-2">
+            <h2 class="titre-section">7. Chrono, déconnexion et forfait</h2>
+            <ul class="list-disc ps-6 text-slate-300">
+                <li>En ligne, chaque tour dure <strong>{{ config('jeu.chrono.duree_tour') }} secondes</strong> (la barre devient rouge sous 5 s). Temps écoulé : ton tour passe et ta série retombe à zéro. Contre l'IA, pas de chrono.</li>
+                <li>C'est le <strong>serveur</strong> qui chronomètre : changer l'heure de ton ordinateur ne sert à rien.</li>
+                <li>Un joueur est <strong>déconnecté</strong> s'il laisse passer {{ config('jeu.deconnexion.tours_manques_max') }} tours d'affilée ou ne donne plus signe de vie pendant {{ config('jeu.deconnexion.delai_inactivite') }} s (onglet fermé). S'il revient, il reprend normalement.</li>
+                <li>En 1v1, tu vois « Adversaire déconnecté » avec un compte à rebours ; à la fin, tu peux <strong>réclamer la victoire par forfait</strong> (avec les récompenses d'une victoire).</li>
+                <li>En équipe, les tours d'un joueur absent passent au chrono. Si <strong>toute</strong> l'équipe adverse est déconnectée, ton équipe peut réclamer la victoire.</li>
             </ul>
         </section>
     </div>
