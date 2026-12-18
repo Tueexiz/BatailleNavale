@@ -8,7 +8,9 @@ Retour : [[00 - Accueil]]
 ```
 app/
   Jeu/                                      règles du jeu → [[Moteur de jeu et IA]]
-  Http/Controllers/PartieController.php    parties (maquettes 07 à 10)
+  Events/                                   événements temps réel (Reverb) → [[Salon et multijoueur]]
+  Http/Controllers/PartieController.php    parties (maquettes 07 à 10), contre l'IA et en ligne
+  Http/Controllers/SalonController.php     salons multijoueur (maquette 06)
   Http/Controllers/AccueilController.php   menu principal (maquette 03)
   Http/Controllers/BoutiqueController.php  catalogue et achat (maquette 04) → [[Boutique, inventaire et amis]]
   Http/Controllers/ProfilController.php    profil, statistiques, historique (maquette 05)
@@ -23,7 +25,8 @@ resources/
   css/app.css                               classes .panneau et .titre-section
   js/app.js                                 démarre Alpine, enregistre les composants
   js/echo.js                                connexion Reverb
-  js/jeu/                                   la 3D → [[Three.js expliqué]]
+  js/jeu/                                   la 3D → [[Three.js expliqué]] (+ attente.js : écran d'attente en ligne)
+  js/multijoueur/                           salon.js (page du salon), invitations.js (encart d'invitation)
   views/
     auth/login.blade.php, register.blade.php    maquettes 01 et 02
     accueil.blade.php                           maquette 03
@@ -31,12 +34,16 @@ resources/
     profil.blade.php                            maquette 05 (3 onglets Alpine)
     partials/messages.blade.php                 messages flash succès / erreur
     regles.blade.php
+    salons/index.blade.php, show.blade.php      maquette 06 (liste / création, puis le salon)
+    salons/partials/invitations.blade.php       encart des invitations (inclus dans layouts/app)
     jeu/placement.blade.php                     maquette 07
+    jeu/attente.blade.php                       attente des autres joueurs (en ligne)
     jeu/partie.blade.php                        maquette 08
     jeu/victoire.blade.php, defaite.blade.php   maquettes 09 et 10
     jeu/partials/                               morceaux communs (gains, stat)
     layouts/                                    gabarits app / guest / navigation
 routes/web.php                              toutes les pages
+routes/channels.php                         qui peut écouter quel canal Reverb
 tailwind.config.js                          charte graphique (couleurs abysse, coque, radar, or…)
 tests/Feature/                              tests automatiques
 ```

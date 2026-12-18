@@ -49,17 +49,18 @@
                     </button>
                 </form>
 
-                <div class="panneau p-6 opacity-50 cursor-not-allowed" title="Bientôt disponible">
+                {{-- En ligne : on passe par un salon (maquette 06) --}}
+                <a href="{{ route('salons.index') }}" class="panneau group p-6 hover:border-radar transition">
                     <div class="titre-section">1v1</div>
-                    <div class="font-titre text-2xl mt-1">Joueur en ligne</div>
-                    <p class="text-sm text-slate-400 mt-2">Affronte un autre joueur en temps réel. <em>(bientôt)</em></p>
-                </div>
+                    <div class="font-titre text-2xl mt-1 group-hover:text-radar">Joueur en ligne</div>
+                    <p class="text-sm text-slate-400 mt-2">Affronte un autre joueur en temps réel.</p>
+                </a>
 
-                <div class="panneau p-6 opacity-50 cursor-not-allowed" title="Bientôt disponible">
+                <a href="{{ route('salons.index') }}" class="panneau group p-6 hover:border-radar transition">
                     <div class="titre-section">2v2 → 16v16</div>
-                    <div class="font-titre text-2xl mt-1">Multijoueur</div>
-                    <p class="text-sm text-slate-400 mt-2">Crée un salon et joue en équipe. <em>(bientôt)</em></p>
-                </div>
+                    <div class="font-titre text-2xl mt-1 group-hover:text-radar">Multijoueur</div>
+                    <p class="text-sm text-slate-400 mt-2">Crée un salon et joue en équipe.</p>
+                </a>
 
                 <a href="{{ route('regles') }}" class="panneau group p-6 hover:border-radar transition">
                     <div class="titre-section">Manuel</div>
