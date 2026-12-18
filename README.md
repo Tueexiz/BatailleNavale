@@ -6,6 +6,24 @@ Au-delà du jeu classique : progression (niveaux, expérience, pièces), boutiqu
 
 ![Bataille en cours](docs/captures/09-bataille-en-cours.png)
 
+## Lancement rapide sous Windows (un double-clic)
+
+1. Installer **Laragon Full** (PHP 8.3, Composer et Node.js inclus), puis *Menu > Outils > Path > Ajouter Laragon au Path*.
+2. Cloner le dépôt (ou `git pull` s'il est déjà cloné).
+3. **Double-cliquer sur `LANCER.bat`** à la racine du projet.
+
+Le script `scripts/lancer-windows.ps1` :
+- vérifie les outils ;
+- met le code à jour ;
+- crée le `.env` (base SQLite, rien à configurer) ;
+- installe les dépendances ;
+- crée la base de démo ;
+- compile le front ;
+- ouvre 3 fenêtres : site, Reverb, chronos ;
+- ouvre le navigateur sur http://localhost:8000.
+
+Les fois suivantes, il garde la base existante. Pour repartir de zéro, lancer `LANCER.bat -Reinitialiser`. Pour arrêter, fermer les 3 fenêtres « Bataille Navale ».
+
 ## Sommaire
 
 1. [Fonctionnalités](#fonctionnalités)
