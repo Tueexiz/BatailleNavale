@@ -116,17 +116,22 @@ class Salon extends Model
     /** Un joueur rejoint : il va dans l'équipe la moins remplie (l'équipe 1 en cas d'égalité). */
     public function ajouterMembre(User $joueur): void
     {
-        if ($this->aPourMembre($joueur)) {
-            return; // déjà dedans : rien à faire
-        }
-        if ($this->statut !== 'ouvert') {
-            throw ValidationException::withMessages(['code' => 'Ce salon n\'accepte plus de joueurs.']);
-        }
-        if ($this->estComplet()) {
-            throw ValidationException::withMessages(['code' => 'Ce salon est complet.']);
-        }
-
         DB::transaction(function () use ($joueur) {
+            // VERROU : deux joueurs qui prennent la dernière place en même temps ne peuvent pas
+            // entrer tous les deux. Le 2e attend, relit le salon (complet) et est refusé.
+            self::whereKey($this->id)->lockForUpdate()->first();
+            $this->refresh();
+
+            if ($this->aPourMembre($joueur)) {
+                return; // déjà dedans : rien à faire
+            }
+            if ($this->statut !== 'ouvert') {
+                throw ValidationException::withMessages(['code' => 'Ce salon n\'accepte plus de joueurs.']);
+            }
+            if ($this->estComplet()) {
+                throw ValidationException::withMessages(['code' => 'Ce salon est complet.']);
+            }
+
             self::quitterTousLesSalons($joueur);
             $equipe = $this->nombreDansEquipe(1) <= $this->nombreDansEquipe(2) ? 1 : 2;
             $this->membres()->attach($joueur->id, ['equipe' => $equipe, 'est_pret' => false]);

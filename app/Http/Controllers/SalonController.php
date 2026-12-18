@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -127,6 +128,8 @@ class SalonController extends Controller
     /** POST /salons/{salon}/quitter. Si l'hôte part, un autre membre devient hôte. */
     public function quitter(Request $request, Salon $salon): RedirectResponse
     {
+        // Sécurité : sinon on pouvait « quitter » le salon d'un autre (et fausser son statut de présence)
+        $this->verifierMembre($request, $salon);
         $salon->retirerMembre($request->user());
         SalonMisAJour::diffuser($salon);
 
@@ -159,8 +162,14 @@ class SalonController extends Controller
     public function expulser(Request $request, Salon $salon, User $membre): JsonResponse
     {
         $this->verifierHote($request, $salon);
+        // Pas d'expulsion pendant une partie (le joueur y participe encore)
+        $this->verifierOuvert($salon);
         if ($membre->id === $request->user()->id) {
             throw ValidationException::withMessages(['membre' => 'Tu ne peux pas t\'expulser toi-même : quitte le salon.']);
+        }
+        // Un joueur qui n'est pas dans le salon : sinon son statut de présence serait faussé
+        if (! $salon->aPourMembre($membre)) {
+            throw ValidationException::withMessages(['membre' => "{$membre->pseudo} n'est pas dans ce salon."]);
         }
 
         $salon->retirerMembre($membre);
@@ -193,11 +202,17 @@ class SalonController extends Controller
         $this->verifierHote($request, $salon);
         $avecIa = $request->boolean('completer_ia');
 
-        if ($raison = $salon->raisonBlocageLancement($avecIa)) {
-            throw ValidationException::withMessages(['lancement' => $raison]);
-        }
+        // VERROU sur le salon : un double-clic sur « Lancer » envoie deux requêtes presque en
+        // même temps. La 2e attend la fin de la 1re, relit le salon (« en_partie ») et est refusée :
+        // une seule partie est créée.
+        $partie = DB::transaction(function () use ($salon, $avecIa) {
+            $salon = Salon::lockForUpdate()->findOrFail($salon->id);
+            if ($raison = $salon->raisonBlocageLancement($avecIa)) {
+                throw ValidationException::withMessages(['lancement' => $raison]);
+            }
 
-        $partie = MoteurDeJeu::creerPartieDepuisSalon($salon, $avecIa);
+            return MoteurDeJeu::creerPartieDepuisSalon($salon, $avecIa);
+        });
 
         // Tout le monde part vers le placement (l'hôte aussi, avec la réponse JSON)
         PartieLancee::diffuser($salon, $partie);
