@@ -24,6 +24,7 @@
                 <p class="titre-section">Salon multijoueur</p>
                 <h1 class="font-titre text-3xl"><span x-text="etat.mode"></span>
                     <span class="text-base text-slate-400" x-text="etat.tailleEquipe === 1 ? 'duel' : 'équipes'"></span>
+                    <span x-show="etat.estPrive" class="ms-2 align-middle text-xs px-2 py-0.5 rounded bg-or/20 text-or font-sans" title="Absent de la liste publique">🔒 privé</span>
                 </h1>
             </div>
             <div class="text-center">
