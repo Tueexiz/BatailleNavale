@@ -1,0 +1,19 @@
+---
+tags: [bataille-navale, git]
+---
+# Branches Git
+
+Retour : [[00 - Accueil]]
+
+Convention :
+- `main` : stable, on ne code pas directement dessus
+- `feature/<sujet>` : une fonctionnalité (`feature/boutique`, `feature/salon`…)
+- `fix/<sujet>` : une correction
+
+Une branche → une Pull Request → relecture → merge dans `main`.
+
+## Branches en cours
+| Branche | PR | Contenu |
+|---|---|---|
+| `feature/mcd` | #1 | MCD draw.io + MLD |
+| `feature/socle-laravel` | #2 | Laravel, auth, modèles, Reverb, placement 3D, notes Obsidian |

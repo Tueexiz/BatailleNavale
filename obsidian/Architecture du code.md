@@ -1,0 +1,46 @@
+---
+tags: [bataille-navale, code]
+---
+# Architecture du code
+
+Retour : [[00 - Accueil]]
+
+```
+app/
+  Http/Controllers/AccueilController.php   menu principal (maquette 03)
+  Http/Requests/Auth/LoginRequest.php       connexion par pseudo OU email
+  Models/                                   1 modèle par entité du [[MCD]]
+database/
+  migrations/                               tables (MLD)
+  seeders/CatalogueSeeder.php               bateaux, armes, séries
+resources/
+  css/app.css                               classes .panneau et .titre-section
+  js/app.js                                 démarre Alpine, enregistre les composants
+  js/echo.js                                connexion Reverb
+  js/jeu/                                   la 3D → [[Three.js expliqué]]
+  views/
+    auth/login.blade.php, register.blade.php    maquettes 01 et 02
+    accueil.blade.php                           maquette 03
+    regles.blade.php
+    jeu/placement.blade.php                     maquette 07
+    layouts/                                    gabarits app / guest / navigation
+routes/web.php                              toutes les pages
+tailwind.config.js                          charte graphique (couleurs abysse, coque, radar, or…)
+tests/Feature/                              tests automatiques
+```
+
+## Charte graphique
+| Nom | Couleur | Usage |
+|---|---|---|
+| abysse | `#07111f` | fond |
+| coque | `#0f2238` | panneaux |
+| acier | `#1d3a5c` | bordures |
+| radar | `#3ee0c5` | accent, boutons |
+| alerte | `#ff5a4e` | touché, ennemi |
+| or | `#f5c24c` | monnaie, caisses |
+
+Polices : **Russo One** (titres), **Figtree** (texte).
+
+## Gameplay codé
+- Courbe d'XP : `User::xpRequise()` → `100 × n^1,5` ; `User::gagnerXp()` gère les montées de plusieurs niveaux
+- Taille de grille en équipe : `Partie::tailleGrillePour(n)` → `ceil(10 × √n)` (1v1 = 10, 2v2 = 15, 16v16 = 40)
