@@ -77,6 +77,9 @@ $versionPhp = (& php -r 'echo PHP_VERSION;')
 if ([version]($versionPhp -replace '[^0-9.].*$', '') -lt [version]'8.3') {
     Arret "PHP $versionPhp détecté : il faut PHP 8.3 ou plus (Laragon : Menu > PHP > Version)."
 }
+if ([version]($versionPhp -replace '[^0-9.].*$', '') -ge [version]'8.5') {
+    Attention "PHP $versionPhp : Laravel 11 est prévu pour PHP 8.2 à 8.4. Ça devrait marcher, mais si tu vois des erreurs, choisis PHP 8.3 dans Laragon (Menu > PHP > Version)."
+}
 Ok "PHP $versionPhp"
 
 $modules = (& php -m) -join ' '
