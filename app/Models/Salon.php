@@ -144,6 +144,36 @@ class Salon extends Model
         }
     }
 
+    /**
+     * Retire les membres qui ne donnent plus signe de vie depuis plus de 60 s
+     * (onglet fermé, connexion perdue). Appelé à chaque chargement de l'état du salon.
+     * retirerMembre() s'occupe du transfert de l'hôte. Renvoie true si quelqu'un est parti.
+     *
+     * Signe de vie = users.derniere_activite_at (heartbeat des pages du site toutes les 15 s).
+     * Pendant une partie (statut en_partie), on ne retire personne.
+     */
+    public function retirerLesInactifs(): bool
+    {
+        if ($this->statut !== 'ouvert') {
+            return false;
+        }
+
+        $limite = now()->subSeconds(config('jeu.deconnexion.delai_inactivite'));
+        $inactifs = $this->membres()->get()->filter(function (User $membre) use ($limite) {
+            // Pas encore d'activité notée : on se base sur son arrivée dans le salon
+            $dernierSigne = $membre->derniere_activite_at ?? $membre->pivot->updated_at;
+
+            return $dernierSigne->lessThan($limite);
+        });
+
+        foreach ($inactifs as $membre) {
+            $this->retirerMembre($membre);
+            $this->refresh(); // l'hôte a pu changer
+        }
+
+        return $inactifs->isNotEmpty();
+    }
+
     /** Un joueur ne peut être que dans un salon à la fois. */
     public static function quitterTousLesSalons(User $joueur): void
     {

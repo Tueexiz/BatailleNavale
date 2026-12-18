@@ -14,6 +14,7 @@ Projet : application web de Bataille Navale avec progression, armurerie, séries
 - [[Three.js expliqué]] : comment marche la 3D, pour pouvoir la réexpliquer
 - [[Temps réel avec Reverb]] : comment un tir arrive chez l'adversaire
 - [[Salon et multijoueur]] : salon, 1v1 en ligne, équipes jusqu'au 16v16, événements et canaux
+- [[Chrono et déconnexion]] : chrono de tour, heartbeat, forfait, brouillage contre un humain
 - [[Architecture du code]] : où se trouve quoi
 - [[Branches Git]]
 - [[Règle des caisses]] : décision sur qui ramasse les caisses

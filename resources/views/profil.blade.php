@@ -210,8 +210,8 @@
                     <div class="flex items-center justify-between py-2 border-b border-acier/50 last:border-0">
                         <div>
                             <div>{{ $ami->pseudo }}</div>
-                            <div class="text-xs {{ $ami->statut_presence === 'hors_ligne' ? 'text-slate-500' : 'text-radar' }}">
-                                {{ str_replace('_', ' ', $ami->statut_presence) }} · Niv. {{ $ami->niveau }}
+                            <div class="text-xs {{ $ami->presence === 'hors_ligne' ? 'text-slate-500' : 'text-radar' }}">
+                                {{ str_replace('_', ' ', $ami->presence) }} · Niv. {{ $ami->niveau }}
                             </div>
                         </div>
                         <form method="POST" action="{{ route('amis.retirer', $ami) }}" onsubmit="return confirm('Retirer {{ $ami->pseudo }} de tes amis ?')">

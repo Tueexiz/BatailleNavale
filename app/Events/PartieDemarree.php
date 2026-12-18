@@ -28,6 +28,11 @@ class PartieDemarree implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
-        return ['url' => route('parties.show', $this->partie)];
+        return [
+            'url' => route('parties.show', $this->partie),
+            // Échéance du premier tour (rechargée de toute façon avec la page de la bataille)
+            'finTourAt' => $this->partie->fin_tour_at?->getTimestampMs(),
+            'maintenant' => now()->getTimestampMs(),
+        ];
     }
 }

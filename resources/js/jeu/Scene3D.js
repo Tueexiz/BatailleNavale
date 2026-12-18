@@ -334,7 +334,12 @@ export class Scene3D {
      */
     ajouterMarqueur(nomGrille, x, y, type) {
         let mesh;
-        if (type === 'revele_occupe' || type === 'revele_vide') {
+        if (type === 'brouille') {
+            // Brouillage radar : résultat inconnu, on affiche un « ? » violet au-dessus de la case
+            mesh = creerTexte('?', '#c084fc');
+            mesh.scale.setScalar(0.9);
+            mesh.position.set(x, 0.6, y);
+        } else if (type === 'revele_occupe' || type === 'revele_vide') {
             mesh = new THREE.Mesh(FORMES.anneau, MATERIAUX[type]);
             mesh.rotation.x = -Math.PI / 2;
             mesh.position.set(x, 0.08, y);
@@ -351,7 +356,7 @@ export class Scene3D {
 
     /** Animation d'impact (explosion ou gerbe d'eau). */
     animerImpact(nomGrille, x, y, resultat) {
-        const couleur = resultat === 'rate' ? COULEURS.rate : resultat === 'caisse' ? COULEURS.caisse : 0xff8a3d;
+        const couleur = { rate: COULEURS.rate, caisse: COULEURS.caisse, brouille: 0xc084fc }[resultat] ?? 0xff8a3d;
         const mesh = new THREE.Mesh(
             new THREE.SphereGeometry(0.5, 16, 12),
             new THREE.MeshBasicMaterial({ color: couleur, transparent: true }),
@@ -370,11 +375,11 @@ export class Scene3D {
 }
 
 /** Crée un petit texte 2D toujours tourné vers la caméra (un Sprite avec une texture dessinée dans un canvas). */
-function creerTexte(texte) {
+function creerTexte(texte, couleur = '#7f9ab8') {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#7f9ab8';
+    ctx.fillStyle = couleur;
     ctx.font = 'bold 40px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

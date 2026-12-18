@@ -39,4 +39,4 @@ L'IA joue **dans la même requête HTTP** que le joueur, et la réponse contient
 - [x] `PlacementValide`, `PartieDemarree` (écran d'attente), `PartieTerminee` (abandon), `InvitationSalon`
 - [x] Pas de double animation : `toOthers` + en-tête `X-Socket-ID`
 - [ ] Reconnexion : un joueur qui ferme l'onglet n'est pas remplacé (la partie l'attend)
-- [ ] Chrono de tour (pour la série « Pression » en ligne)
+- [x] Chrono de tour (pour la série « Pression » en ligne) → [[Chrono et déconnexion]]

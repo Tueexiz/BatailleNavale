@@ -45,6 +45,9 @@ php artisan reverb:start   # serveur WebSocket pour le temps réel (salon, 1v1 e
 ```
 
 Pas besoin de `php artisan queue:work` : les événements temps réel sont envoyés immédiatement (`ShouldBroadcastNow`).
+
+Facultatif en dev : `php artisan schedule:work` lance la commande `parties:verifier-chronos` chaque minute (elle fait passer les tours dont le chrono est écoulé quand plus personne n'a la page ouverte ; en temps normal, ce sont les navigateurs qui s'en chargent). Réglages du chrono et de la déconnexion : `config/jeu.php` (variables `JEU_*`).
+
 Pour jouer en ligne en local, ouvrir deux navigateurs (ou une fenêtre privée), un par compte, puis **Multijoueur** → créer un salon → partager le code.
 
 Comptes de test : `Amiral` / `password` (niveau 5) et `Moussaillon` / `password`.
