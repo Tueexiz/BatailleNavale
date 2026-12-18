@@ -101,3 +101,14 @@ Les PR #1 à #6 sont fusionnées dans `main`. Objectif du jour : terminer toutes
 **Reste possible (hors périmètre)**
 1. Remplacer un joueur déconnecté par une IA en équipe
 2. Équilibrage des armes et des séries
+
+### Lancement en un clic sous Windows (2026-12-18)
+- `LANCER.bat` à la racine, qui appelle `scripts/lancer-windows.ps1`. Il :
+  - vérifie PHP 8.3, Composer, Node et les extensions ;
+  - fait un `git pull` ;
+  - génère le `.env` en SQLite avec des clés Reverb aléatoires ;
+  - lance `composer install` et `npm install`, la base de démo et `npm run build` ;
+  - ouvre 3 fenêtres (serve, reverb:start, schedule:work) puis le navigateur.
+- Le fichier PowerShell est en UTF-8 **avec BOM**, sinon Windows PowerShell 5.1 lit mal les accents. Le `.env` est écrit **sans BOM**, sinon Laravel lit mal la première ligne.
+- `$ErrorActionPreference = 'Continue'` : avec `Stop`, PowerShell 5.1 considère comme des erreurs les messages que git et composer écrivent sur la sortie d'erreur.
+- Vérifié : syntaxe validée avec PowerShell 7, étapes 1 à 6 exécutées pour de vrai, puis connexion et Reverb testés dans Chromium. Non testé sur un vrai Windows.
