@@ -34,12 +34,24 @@
 
         <section class="panneau p-6 space-y-2">
             <h2 class="titre-section">4. Armes spéciales</h2>
-            <p>Les armes s'achètent dans la boutique avec la monnaie et se débloquent avec le niveau. Chaque arme équipée sur un bateau se recharge avec tes tirs normaux (ex. 5 tirs) puis se déclenche automatiquement au tir suivant.</p>
+            <p>Les armes s'achètent dans la boutique avec la monnaie et se débloquent avec le niveau. On en équipe une par navire.</p>
+            <ul class="list-disc ps-6 text-slate-300">
+                <li>Chaque <strong>tir normal</strong> recharge d'un cran les armes de tes navires encore à flot.</li>
+                <li>Quand une arme est chargée (ex. 5 tirs), elle se déclenche <strong>automatiquement</strong> sur ton tir suivant, puis la recharge recommence.</li>
+                <li>Un navire <strong>coulé perd son arme</strong> : protège tes navires les mieux armés !</li>
+            </ul>
         </section>
 
         <section class="panneau p-6 space-y-2">
             <h2 class="titre-section">5. Séries de tirs</h2>
-            <p>Enchaîne les tirs touchés sans rater pour débloquer des bonus : éclaireurs (3), brouillage radar (5), barrage (7), pression (9).</p>
+            <p>Enchaîne les tirs réussis sans rater (toucher un navire ou ramasser une caisse) pour débloquer des bonus :</p>
+            <ul class="list-disc ps-6 text-slate-300">
+                <li><strong>3 : Éclaireurs</strong>, une zone 3×3 de la grille ennemie est révélée.</li>
+                <li><strong>5 : Brouillage radar</strong>, l'adversaire tire à l'aveugle pendant 2 tours.</li>
+                <li><strong>7 : Barrage</strong>, 3 tirs gratuits d'affilée.</li>
+                <li><strong>9 : Pression</strong>, l'adversaire a moins de temps pour réfléchir (contre l'IA : elle tire au hasard pendant 3 tours).</li>
+            </ul>
+            <p class="text-slate-400 text-sm">Un tir dans l'eau remet la série à zéro.</p>
         </section>
     </div>
 </x-app-layout>

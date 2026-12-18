@@ -28,7 +28,8 @@ Plus :
 |---|---|
 | `Scene3D.js` | **Affichage seulement** : grilles, bateaux, caisses, souris → case |
 | `reglesPlacement.js` | **Règles seulement**, sans 3D : cases d'un bateau, dépassement, superposition |
-| `placement.js` | **Chef d'orchestre** : composant Alpine qui relie les boutons, les règles et la 3D |
+| `placement.js` | **Chef d'orchestre** du placement : composant Alpine qui relie les boutons, les règles et la 3D |
+| `partie.js` | **Chef d'orchestre** de la bataille : envoie le tir, anime les événements, redessine depuis l'état |
 
 Pourquoi séparer ? On peut expliquer et tester les règles sans parler de 3D, et le serveur refera les mêmes vérifications (**on ne fait jamais confiance au navigateur**).
 
@@ -36,4 +37,8 @@ Pourquoi séparer ? On peut expliquer et tester les règles sans parler de 3D, e
 - Un bateau = un `Group` avec une coque et un pont (2 `BoxGeometry`). Vertical = `rotation.y = 90°`
 - Effet de houle : `position.y = 0.25 + sin(temps) × 0.04`
 - La scène est gardée **hors** de l'état Alpine (sinon Alpine rendrait réactifs des milliers d'objets 3D, ce qui est lent)
+- **Marqueurs** de tir : petit cylindre blanc (raté), sphère rouge (touché), cylindre doré (caisse), anneau (case révélée)
+- **Impact** : une sphère qui grossit et devient transparente en 0,7 s (gérée dans la boucle d'animation)
+- **Coordonnées A–J / 1–10** : des `Sprite` (toujours face à la caméra) avec une texture dessinée dans un `<canvas>`
+- **Cadrage automatique** : à chaque redimensionnement, on calcule la distance de la caméra pour que les 2 grilles tiennent, avec l'angle de vue (`tan(angle / 2) = demi-largeur / distance`)
 - `THREE.Timer` remplace `THREE.Clock` (déprécié dans Three r187)
