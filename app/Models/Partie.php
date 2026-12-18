@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Partie extends Model
+{
+    protected $table = 'parties';
+
+    protected $fillable = ['salon_id', 'mode', 'taille_grille', 'statut', 'numero_tour', 'equipe_gagnante', 'debut_at', 'fin_at'];
+
+    protected function casts(): array
+    {
+        return ['debut_at' => 'datetime', 'fin_at' => 'datetime'];
+    }
+
+    public function salon(): BelongsTo
+    {
+        return $this->belongsTo(Salon::class);
+    }
+
+    /** PARTICIPER */
+    public function participants(): HasMany
+    {
+        return $this->hasMany(Participant::class);
+    }
+
+    /**
+     * Taille de la grille selon le nombre de joueurs par équipe.
+     * 1 joueur → 10×10. Chaque joueur en plus ajoute de la place pour sa flotte
+     * (la surface grandit proportionnellement : 100 cases par joueur).
+     */
+    public static function tailleGrillePour(int $joueursParEquipe): int
+    {
+        return (int) ceil(10 * sqrt(max(1, $joueursParEquipe)));
+    }
+}
