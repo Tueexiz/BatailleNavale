@@ -10,6 +10,8 @@
  * Les boutons appellent le serveur en AJAX ; c'est lui qui décide et qui diffuse.
  * Toutes les 15 s, un heartbeat (POST presence) prouve que je suis encore là.
  */
+import { quandLeJoueurRevient } from '../presence';
+
 export function salon({ etat, moiId, urls }) {
     return {
         etat,
@@ -39,14 +41,17 @@ export function salon({ etat, moiId, urls }) {
 
             // Heartbeat du salon : je suis là. Au passage, le serveur retire les membres
             // muets depuis plus de 60 s (onglet fermé) et renvoie le nouvel état.
-            setInterval(async () => {
+            const signeDeVie = async () => {
                 try {
                     const { data } = await window.axios.post(urls.presence);
                     this.mettreAJour(data);
                 } catch (e) {
                     // réseau coupé : on réessaiera
                 }
-            }, urls.intervallePresence * 1000);
+            };
+            setInterval(signeDeVie, urls.intervallePresence * 1000);
+            // Retour sur l'onglet (les timers étaient ralentis) : heartbeat immédiat
+            quandLeJoueurRevient(signeDeVie);
         },
 
         membresDe(equipe) {

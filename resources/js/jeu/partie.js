@@ -24,6 +24,8 @@
  * PRÉSENCE : toutes les 15 s, un « heartbeat » (POST presence) dit au serveur que
  * je suis là. Le serveur répond qui est déconnecté et si je peux réclamer la victoire.
  */
+import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
+
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 /** « de Moussaillon », mais « d'Amiral » (élision devant une voyelle). */
 const de = (nom) => (/^[aeiouyhàâéèêîôû]/i.test(nom) ? `d'${nom}` : `de ${nom}`);
@@ -218,6 +220,13 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 );
                 this.envoyerPresence();
                 setInterval(() => this.envoyerPresence(), this.etat.reglages.intervallePresence * 1000);
+                // Mise en veille : l'onglet caché ralentit les timers. Au retour, heartbeat + état à jour
+                quandLeJoueurRevient(() => {
+                    this.envoyerPresence();
+                    file = file.then(() => this.rechargerEtat());
+                });
+                // Fermeture de l'onglet : départ propre (le serveur ne laisse que 10 s pour revenir)
+                quandLaPageSeFerme(urlPresence);
             }
         },
 

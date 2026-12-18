@@ -7,8 +7,10 @@
  *
  * Ce composant est sur TOUTES les pages : il envoie aussi le « signe de vie » du joueur
  * (POST /presence toutes les 15 s). Grâce à lui, ses amis le voient « en ligne », et
- * s'il ferme l'onglet, il est retiré de son salon au bout de 60 s.
+ * s'il ferme l'onglet, il est retiré de son salon (départ signalé à la fermeture, cf. presence.js).
  */
+import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
+
 export function invitations(moiId, urlPresence, intervallePresence = 15) {
     return {
         liste: [],
@@ -18,7 +20,13 @@ export function invitations(moiId, urlPresence, intervallePresence = 15) {
                 this.liste.push({ id: Date.now(), ...e });
             });
 
-            setInterval(() => window.axios.post(urlPresence).catch(() => {}), intervallePresence * 1000);
+            const signeDeVie = () => window.axios.post(urlPresence).catch(() => {});
+            signeDeVie(); // tout de suite : efface un éventuel « départ » envoyé par la page précédente
+            setInterval(signeDeVie, intervallePresence * 1000);
+            // Onglet en arrière-plan (timers ralentis) puis de retour : heartbeat immédiat
+            quandLeJoueurRevient(signeDeVie);
+            // Fermeture de l'onglet : départ propre (cf. resources/js/presence.js)
+            quandLaPageSeFerme(urlPresence);
         },
 
         ignorer(invitation) {

@@ -50,6 +50,18 @@ class User extends Authenticatable
     }
 
     /**
+     * La page a été FERMÉE (pagehide, cf. resources/js/presence.js) : on « antidate » le
+     * dernier signe de vie pour que le joueur soit compté parti dans 10 s (grace_depart),
+     * au lieu de 60 s. S'il recharge simplement la page, le heartbeat immédiat de la
+     * nouvelle page remet tout à l'heure actuelle.
+     */
+    public function signalerDepart(): void
+    {
+        $this->derniere_activite_at = now()->subSeconds(config('jeu.deconnexion.delai_inactivite') - config('jeu.deconnexion.grace_depart'));
+        $this->saveQuietly();
+    }
+
+    /**
      * La présence AFFICHÉE ($joueur->presence) : statut_presence, sauf si le joueur
      * n'a rien fait depuis plus de 2 minutes (onglet fermé sans se déconnecter) → hors_ligne.
      */
