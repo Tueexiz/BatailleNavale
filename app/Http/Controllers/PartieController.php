@@ -221,6 +221,14 @@ class PartieController extends Controller
     public function presence(Request $request, Partie $partie): JsonResponse
     {
         $moi = $this->monParticipant($request, $partie);
+
+        // Page fermée (fetch keepalive au « pagehide ») : 10 s pour revenir, sinon déconnecté
+        if ($request->boolean('depart')) {
+            $moi->signalerDepart();
+
+            return response()->json(['ok' => true]);
+        }
+
         $moi->signeDeVie(actif: $request->boolean('actif', true));
 
         return response()->json(EtatPartie::presence($moi->fresh()));

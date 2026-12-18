@@ -88,6 +88,17 @@ class Participant extends Model
     }
 
     /**
+     * Le joueur a FERMÉ la page de la partie (pagehide) : il sera compté déconnecté dans
+     * 10 s (grace_depart) s'il ne revient pas, au lieu de 60 s. Même idée que User::signalerDepart().
+     */
+    public function signalerDepart(): void
+    {
+        $this->derniere_activite_at = now()->subSeconds(config('jeu.deconnexion.delai_inactivite') - config('jeu.deconnexion.grace_depart'));
+        $this->save();
+        $this->user?->signalerDepart();
+    }
+
+    /**
      * Le serveur considère-t-il ce joueur comme DÉCONNECTÉ ?
      *  - il a laissé passer 3 tours d'affilée, OU
      *  - il n'a plus donné signe de vie depuis plus de 60 s.
