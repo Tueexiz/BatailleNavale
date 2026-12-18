@@ -140,7 +140,9 @@ class DatabaseSeeder extends Seeder
             $actif = $moteur->participantActif();
             [$x, $y] = $this->choisirCase($moteur, $actif, $adresses[$actif->user_id] ?? 0.3);
             $moteur->jouerTour($actif, $x, $y);
-            Carbon::setTestNow(now()->addSeconds(rand(4, 15))); // le temps de réfléchir (durée réaliste)
+            // Le temps de réfléchir (durée réaliste). Toujours moins de 10 s : sous « Pression »,
+            // le chrono du tour tombe à 10 s et un tir plus tardif serait refusé par le moteur.
+            Carbon::setTestNow(now()->addSeconds(rand(3, 9)));
         }
     }
 
