@@ -23,15 +23,18 @@ class ProfilController extends Controller
             ->get()
             ->sortByDesc(fn ($p) => $p->partie->fin_at);
 
-        // J'ai gagné quand mon équipe est l'équipe gagnante de la partie
+        // J'ai gagné quand mon équipe est l'équipe gagnante de la partie.
+        // Partie abandonnée par tous (equipe_gagnante = null) : ni victoire, ni défaite.
         $victoires = $participations->filter(fn ($p) => $p->equipe === $p->partie->equipe_gagnante)->count();
+        $sansVainqueur = $participations->filter(fn ($p) => $p->partie->equipe_gagnante === null)->count();
         $nbParties = $participations->count();
         $tirs = $participations->sum('nb_tirs');
 
         $stats = [
             'parties' => $nbParties,
             'victoires' => $victoires,
-            'defaites' => $nbParties - $victoires,
+            'defaites' => $nbParties - $victoires - $sansVainqueur,
+            'sans_vainqueur' => $sansVainqueur,
             'ratio' => $nbParties ? round($victoires / $nbParties * 100) : 0,
             'precision' => $tirs ? round($participations->sum('nb_touches') / $tirs * 100) : 0,
             'meilleure_serie' => $participations->max('meilleure_serie') ?? 0,

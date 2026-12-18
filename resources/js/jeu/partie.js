@@ -259,7 +259,12 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                     file = file.then(() => this.recevoirTir(e));
                 })
                 .listen('PartieTerminee', async (e) => {
-                    this.noter(e.raison === 'forfait' ? `${e.par} a réclamé la victoire par forfait.` : `${e.par} a abandonné.`, 'info');
+                    const textes = {
+                        forfait: `${e.par} a réclamé la victoire par forfait.`,
+                        abandon: `${e.par} a abandonné.`,
+                        abandonnee: 'Partie abandonnée par tous les joueurs : terminée sans vainqueur.',
+                    };
+                    this.noter(textes[e.raison] ?? 'Partie terminée.', 'info');
                     await attendre(1500);
                     window.location = e.url;
                 });
