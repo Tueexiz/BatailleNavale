@@ -15,6 +15,7 @@ use App\Models\TypeBateau;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View as ViewFacade;
 use Illuminate\View\View;
 
 /**
@@ -144,6 +145,8 @@ class PartieController extends Controller
     public function show(Request $request, Partie $partie): View|RedirectResponse
     {
         $moi = $this->monParticipant($request, $partie);
+        // Brouillage radar : la barre du haut cache aussi mon trésor et mon niveau (une caisse se verrait)
+        ViewFacade::share('tresorMasque', $partie->statut === 'en_cours' && $moi->effet('tirs_brouilles', []) !== []);
 
         return match ($partie->statut) {
             // Placement validé mais les autres n'ont pas fini : écran d'attente

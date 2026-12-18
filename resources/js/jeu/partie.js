@@ -378,7 +378,9 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 } else if (ev.type === 'serie') {
                     this.noter(`Série débloquée par ${this.qui(ev)} : ${ev.nom} — ${ev.description}`, 'serie');
                 } else if (ev.type === 'tir_bonus') {
-                    this.noter(`Tir bonus pour ${this.qui(ev)} (${ev.restants} restant(s)).`, 'info');
+                    // restants = null : radar brouillé, le serveur ne dit pas combien
+                    const restants = ev.restants === null ? '? (radar brouillé)' : `${ev.restants} restant(s)`;
+                    this.noter(`Tir bonus pour ${this.qui(ev)} : ${restants}.`, 'info');
                 } else if (ev.type === 'fin') {
                     const victoire = ev.equipe_gagnante === monEquipe;
                     const perdus = this.etat.partie.mode === 'equipe' ? 'ton équipe est coulée' : 'ta flotte est coulée';

@@ -349,6 +349,11 @@ class MoteurDeJeu
         // Brouillage radar terminé : on révèle les résultats masqués
         if ($actif->effet('brouillage') === 0 && $actif->effet('tirs_brouilles', [])) {
             $actif->definirEffet('tirs_brouilles', []);
+            // ... et les cases révélées pendant le brouillage
+            $actif->definirEffet('revelees', array_map(
+                fn (array $case) => array_diff_key($case, ['brouille' => true]),
+                $actif->effet('revelees', []),
+            ));
         }
         $actif->save();
 
@@ -479,8 +484,8 @@ class MoteurDeJeu
 
         // --- Révélations (sonar, fusée éclairante) ---
         if ($effet['revele']) {
-            $this->reveler($tireur, $cible, $effet['revele']);
-            $evenements[] = ['type' => 'revelation', 'equipe' => $tireur->equipe, 'cases' => $effet['revele']];
+            $this->reveler($tireur, $cible, $effet['revele'], $brouille);
+            $evenements[] = ['type' => 'revelation', 'equipe' => $tireur->equipe, 'cases' => $effet['revele'], 'brouille' => $brouille];
         }
         if ($effet['bonus']) {
             $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') + $effet['bonus']);
@@ -515,7 +520,8 @@ class MoteurDeJeu
         if ($tireur->effet('tirs_bonus') > 0) {
             $tireur->definirEffet('tirs_bonus', $tireur->effet('tirs_bonus') - 1);
             $tireur->save();
-            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'restants' => $tireur->effet('tirs_bonus')];
+            // Brouillé : le nombre de tirs bonus trahirait un Barrage (série) débloqué : masqué au tireur
+            $evenements[] = ['type' => 'tir_bonus', 'equipe' => $tireur->equipe, 'tireur' => self::nomDe($tireur), 'restants' => $tireur->effet('tirs_bonus'), 'brouille' => $brouille];
         } else {
             $this->partie->increment('numero_tour');
         }
@@ -642,7 +648,8 @@ class MoteurDeJeu
                     }
                     [$cx, $cy] = $libres[array_rand($libres)];
                     $zone = array_values(array_filter(ArmesSpeciales::zone($cx, $cy, 1), fn ($c) => Placement::dansLaGrille($c[0], $c[1], $this->partie->taille_grille)));
-                    $this->reveler($tireur, $cible, $zone);
+                    // Débloquée par un tir brouillé : le tireur ne verra la zone qu'après le brouillage
+                    $this->reveler($tireur, $cible, $zone, $tireur->effet('brouillage') > 0);
                     $evenement['cases'] = $zone;
                     break;
 
@@ -843,12 +850,16 @@ class MoteurDeJeu
         return $libres;
     }
 
-    /** Mémorise des cases révélées (présence d'un navire ou non) pour ce participant. */
-    private function reveler(Participant $participant, int $cible, array $cases): void
+    /**
+     * Mémorise des cases révélées (présence d'un navire ou non) pour ce participant.
+     * $brouille = révélées pendant un brouillage radar : cachées AU TIREUR jusqu'à la fin
+     * du brouillage (ses coéquipiers, eux, les voient tout de suite).
+     */
+    private function reveler(Participant $participant, int $cible, array $cases, bool $brouille = false): void
     {
         $revelees = $participant->effet('revelees', []);
         foreach ($cases as [$x, $y]) {
-            $revelees["$x,$y"] = ['x' => $x, 'y' => $y, 'occupe' => (bool) $this->navireEn($cible, $x, $y)];
+            $revelees["$x,$y"] = ['x' => $x, 'y' => $y, 'occupe' => (bool) $this->navireEn($cible, $x, $y)] + ($brouille ? ['brouille' => true] : []);
         }
         $participant->definirEffet('revelees', $revelees);
     }
@@ -865,7 +876,8 @@ class MoteurDeJeu
 
     /**
      * Ce que le tireur BROUILLÉ a le droit de voir de ses propres événements :
-     * pas le résultat de ses tirs (« brouille »), ni les séries qu'ils ont débloquées.
+     * pas le résultat de ses tirs (« brouille »), ni les séries qu'ils ont débloquées,
+     * ni le nombre de tirs bonus, ni les cases révélées.
      * (Les autres joueurs reçoivent les vrais résultats par TirEffectue.)
      */
     public static function masquerTirsBrouilles(array $evenements): array
@@ -876,6 +888,10 @@ class MoteurDeJeu
                 $visibles[] = $evenement;
             } elseif ($evenement['type'] === 'tir') {
                 $visibles[] = ['resultat' => 'brouille', 'caisse' => false] + array_diff_key($evenement, ['navire' => 1, 'resultat' => 1, 'caisse' => 1]);
+            } elseif ($evenement['type'] === 'tir_bonus') {
+                $visibles[] = ['restants' => null] + $evenement; // il rejoue, mais combien de fois : mystère
+            } elseif ($evenement['type'] === 'revelation') {
+                $visibles[] = ['cases' => []] + $evenement; // la zone n'est montrée qu'après le brouillage
             }
             // une série débloquée par un tir brouillé : on ne l'annonce pas
         }
