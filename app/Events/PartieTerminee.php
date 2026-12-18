@@ -8,8 +8,9 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
 /**
- * Fin de partie hors d'un tir : un joueur a abandonné, ou une victoire par forfait
- * (tous les adversaires étaient déconnectés).
+ * Fin de partie hors d'un tir : un joueur a abandonné, une victoire par forfait
+ * (tous les adversaires étaient déconnectés), ou une partie abandonnée par tous
+ * les joueurs (terminée sans vainqueur par la commande planifiée).
  * (Une fin « normale » arrive déjà dans TirEffectue, avec l'événement "fin".)
  *
  * Canal : privé "partie.{id}".
@@ -30,7 +31,7 @@ class PartieTerminee implements ShouldBroadcastNow
     public function broadcastWith(): array
     {
         return [
-            'raison' => $this->raison, // 'abandon' | 'forfait'
+            'raison' => $this->raison, // 'abandon' | 'forfait' | 'abandonnee' (tout le monde est parti : sans vainqueur)
             'par' => $this->par, // pseudo de celui qui a abandonné (ou qui a réclamé la victoire par forfait)
             'equipeGagnante' => $this->partie->equipe_gagnante,
             'url' => route('parties.fin', $this->partie),

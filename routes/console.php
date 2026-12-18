@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\PartieTerminee;
 use App\Events\TourPasse;
 use App\Http\Controllers\PartieController;
 use App\Jeu\MoteurDeJeu;
@@ -17,7 +18,8 @@ Artisan::command('inspire', function () {
  * FILET DE SÉCURITÉ du chrono (pour la production).
  * D'habitude, ce sont les navigateurs qui appellent POST /parties/{id}/temps-ecoule.
  * Si plus personne n'a la page ouverte, cette commande fait passer les tours expirés.
- * Elle gère aussi le chrono de PLACEMENT (placement automatique des retardataires).
+ * Elle gère aussi le chrono de PLACEMENT (placement automatique des retardataires)
+ * et les parties ABANDONNÉES (tous les humains partis depuis 5 min : fin sans vainqueur).
  * Planifiée chaque minute ci-dessous : lancer `php artisan schedule:work` (dev) ou un cron (prod).
  */
 Artisan::command('parties:verifier-chronos', function () {
@@ -33,7 +35,16 @@ Artisan::command('parties:verifier-chronos', function () {
         }
     }
 
-    // 2. Tours expirés
+    // 2. Parties abandonnées par TOUS les humains : terminées sans vainqueur
+    //    (sinon elles avanceraient d'un tour par minute, à l'infini)
+    foreach (Partie::where('statut', 'en_cours')->where('mode', '!=', 'ia')->get() as $partie) {
+        if ((new MoteurDeJeu($partie))->terminerSiAbandonnee()) {
+            PartieTerminee::diffuser($partie->fresh(), 'abandonnee', '');
+            $this->info("Partie {$partie->id} : abandonnée par tous les joueurs, terminée sans vainqueur.");
+        }
+    }
+
+    // 3. Tours expirés
     $parties = Partie::where('statut', 'en_cours')->whereNotNull('fin_tour_at')->where('fin_tour_at', '<=', now())->get();
 
     foreach ($parties as $partie) {

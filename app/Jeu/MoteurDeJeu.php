@@ -743,13 +743,40 @@ class MoteurDeJeu
         });
     }
 
+    /**
+     * PARTIE ABANDONNÉE : TOUS les humains sont partis (aucun signe de vie depuis plus de
+     * 5 minutes, config jeu.deconnexion.delai_abandon). Sans ça, la commande planifiée ferait
+     * passer un tour par minute… à l'infini. La partie se termine SANS VAINQUEUR :
+     * equipe_gagnante reste null, personne ne gagne ni ne perd de récompense.
+     *
+     * Appelée par la commande planifiée parties:verifier-chronos. Verrou : pas de conflit
+     * avec un joueur qui reviendrait tirer au même moment. Renvoie true si la partie a été close.
+     */
+    public function terminerSiAbandonnee(): bool
+    {
+        return DB::transaction(function () {
+            $this->partie = Partie::lockForUpdate()->findOrFail($this->partie->id);
+            // Contre l'IA, pas de heartbeat : on ne sait pas si le joueur est là
+            if ($this->partie->statut !== 'en_cours' || $this->partie->mode === 'ia') {
+                return false;
+            }
+
+            $limite = now()->subSeconds(config('jeu.deconnexion.delai_abandon'));
+            $humains = $this->partie->participants()->where('est_ia', false)->get();
+            $tousPartis = $humains->every(fn (Participant $p) => ($p->derniere_activite_at ?? $p->created_at)->lessThan($limite));
+            if (! $tousPartis) {
+                return false;
+            }
+
+            $this->cloturer(null);
+
+            return true;
+        });
+    }
+
     private function terminer(int $equipeGagnante): void
     {
-        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now(), 'fin_tour_at' => null]);
-
-        // Partie en ligne : le salon se rouvre pour une revanche, les joueurs ne sont plus "en partie"
-        $this->partie->salon?->rouvrir();
-        Salon::changerPresence($this->partie->participants()->whereNotNull('user_id')->pluck('user_id')->all(), 'en_ligne');
+        $this->cloturer($equipeGagnante);
 
         foreach ($this->partie->participants()->whereNotNull('user_id')->with('user')->get() as $participant) {
             $bareme = $participant->equipe === $equipeGagnante ? self::VICTOIRE : self::DEFAITE;
@@ -760,6 +787,18 @@ class MoteurDeJeu
             $participant->user->increment('monnaie', $bareme['monnaie']);
             $participant->user->gagnerXp($xp);
         }
+    }
+
+    /**
+     * Clôt la partie : statut « terminee », plus de chrono. $equipeGagnante = null : sans vainqueur.
+     * Partie en ligne : le salon se rouvre pour une revanche, les joueurs ne sont plus « en partie ».
+     */
+    private function cloturer(?int $equipeGagnante): void
+    {
+        $this->partie->update(['statut' => 'terminee', 'equipe_gagnante' => $equipeGagnante, 'fin_at' => now(), 'fin_tour_at' => null, 'fin_placement_at' => null]);
+
+        $this->partie->salon?->rouvrir();
+        Salon::changerPresence($this->partie->participants()->whereNotNull('user_id')->pluck('user_id')->all(), 'en_ligne');
     }
 
     /* =====================================================================

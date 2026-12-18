@@ -262,7 +262,14 @@ class PartieController extends Controller
         $adversaires = $partie->participants()->where('equipe', '!=', $moi->equipe)->with('user')->get();
         $allies = $partie->participants()->where('equipe', $moi->equipe)->where('id', '!=', $moi->id)->with('user')->get();
 
-        return view($moi->equipe === $partie->equipe_gagnante ? 'jeu.victoire' : 'jeu.defaite', [
+        // Partie abandonnée par tous les joueurs : ni victoire ni défaite (equipe_gagnante = null)
+        $vue = match (true) {
+            $partie->equipe_gagnante === null => 'jeu.sans-vainqueur',
+            $moi->equipe === $partie->equipe_gagnante => 'jeu.victoire',
+            default => 'jeu.defaite',
+        };
+
+        return view($vue, [
             'partie' => $partie,
             'moi' => $moi,
             'joueur' => $request->user(),

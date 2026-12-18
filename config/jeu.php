@@ -25,6 +25,9 @@ return [
         'tours_manques_max' => (int) env('JEU_TOURS_MANQUES_MAX', 3),
         // Liste d'amis : « en ligne » si une page a été chargée il y a moins de N secondes
         'delai_en_ligne' => (int) env('JEU_DELAI_EN_LIGNE', 120),
+        // Partie en cours dont TOUS les humains sont partis depuis plus de N secondes :
+        // la commande planifiée la termine SANS VAINQUEUR (partie abandonnée)
+        'delai_abandon' => (int) env('JEU_DELAI_ABANDON', 300),
     ],
 
 ];
