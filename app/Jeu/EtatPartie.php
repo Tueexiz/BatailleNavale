@@ -35,7 +35,8 @@ class EtatPartie
 
         $prochaineArme = $moteur->armePrete($moi);
         $actif = $partie->statut === 'en_cours' ? $moteur->participantActif() : null;
-        $participants = $partie->participants()->with('user')->orderBy('ordre_tour')->get();
+        // Navires chargés en une fois (évite une requête par participant pour « flotte coulée »)
+        $participants = $partie->participants()->with('user', 'navires:id,participant_id,est_coule')->orderBy('ordre_tour')->get();
 
         return [
             'partie' => [
@@ -68,7 +69,8 @@ class EtatPartie
                 'equipe' => $p->equipe,
                 'estIa' => $p->est_ia,
                 'placementValide' => $p->placement_valide,
-                'flotteCoulee' => $p->placement_valide && $p->navires()->where('est_coule', false)->doesntExist(),
+                // Brouillé : un navire coulé par un de mes tirs brouillés compte encore à flot (sinon ça trahirait le tir)
+                'flotteCoulee' => $p->placement_valide && $p->navires->every(fn ($n) => $n->est_coule && ! in_array($n->id, $naviresCaches)),
             ] + self::presenceDe($p))->all(),
             // Victoire par forfait : possible pour MON équipe ?
             'forfait' => self::forfait($moteur, $adverse),
@@ -83,7 +85,7 @@ class EtatPartie
                 'touches' => $brouille ? null : $moi->nb_touches,
                 'monnaie' => $brouille ? null : $moi->monnaie_gagnee,
                 'xp' => $brouille ? null : $moi->xp_gagne,
-                'tirsBonus' => $moi->effet('tirs_bonus'),
+                'tirsBonus' => $brouille ? null : $moi->effet('tirs_bonus'), // un Barrage débloqué se verrait
                 // Brouillage radar : tirs encore brouillés à venir, et y a-t-il des résultats masqués ?
                 'brouillage' => $moi->effet('brouillage'),
                 'brouille' => $brouille,
@@ -124,7 +126,7 @@ class EtatPartie
                 'caisses' => Caisse::whereHas('poseur', fn ($q) => $q->where('partie_id', $partie->id)->where('equipe', $moi->equipe))->get()
                     ->map(fn ($c) => ['x' => $c->x, 'y' => $c->y, 'recuperee' => $c->recupere_par_id !== null && ! isset($casesBrouillees["{$c->x},{$c->y}"])])->all(),
                 // Cases révélées (sonar, fusée éclairante, éclaireurs) : PARTAGÉES par toute l'équipe
-                'revelees' => self::revelationsDeLEquipe($moi, $participants),
+                'revelees' => self::revelationsDeLEquipe($moi, $participants, $brouille),
             ],
             'prochaineArme' => $prochaineArme?->exemplaireArme->arme->nom,
             'series' => Serie::orderBy('tirs_requis')->get(['nom', 'tirs_requis', 'description'])->toArray(),
@@ -133,15 +135,22 @@ class EtatPartie
 
     /**
      * Les cases révélées par MOI et par mes COÉQUIPIERS (en 1v1 : seulement les miennes).
+     * Si je suis brouillé, celles que j'ai révélées pendant le brouillage restent cachées.
      * Chaque participant garde ses révélations dans ses effets (effets.revelees, clé "x,y") ;
      * on les réunit ici : la grille ennemie est commune à toute l'équipe.
      */
-    private static function revelationsDeLEquipe(Participant $moi, $participants): array
+    private static function revelationsDeLEquipe(Participant $moi, $participants, bool $brouille): array
     {
         $revelees = [];
         foreach ($participants->where('equipe', $moi->equipe) as $coequipier) {
-            // La clé "x,y" évite les doublons si deux coéquipiers ont révélé la même case
-            $revelees = array_merge($revelees, $coequipier->effet('revelees', []));
+            foreach ($coequipier->effet('revelees', []) as $cle => $case) {
+                // Brouillage : je ne vois pas les cases que J'AI révélées pendant le brouillage
+                if ($brouille && $coequipier->id === $moi->id && ($case['brouille'] ?? false)) {
+                    continue;
+                }
+                // La clé "x,y" évite les doublons si deux coéquipiers ont révélé la même case
+                $revelees[$cle] = ['x' => $case['x'], 'y' => $case['y'], 'occupe' => $case['occupe']];
+            }
         }
 
         return array_values($revelees);
