@@ -47,6 +47,8 @@ class PartieController extends Controller
             'partie' => $partie,
             'moi' => $moi,
             'flotte' => TypeBateau::orderBy('id')->get(['id', 'nom', 'taille']),
+            // Chrono de placement (en ligne) : échéance et heure du serveur, en millisecondes
+            'chrono' => self::chronoPlacement($partie),
             // En équipe : ce que mes coéquipiers ont déjà validé (affiché en 3D, cases interdites)
             'allies' => $this->placementDesAllies($moi),
         ]);
@@ -91,6 +93,53 @@ class PartieController extends Controller
         return response()->json(['redirection' => route('parties.show', $partie)]);
     }
 
+    /**
+     * POST /parties/{partie}/placement-expire (JSON) : le chrono de placement affiché est à 0.
+     * Comme pour le tour : n'importe quel participant peut l'appeler, le SERVEUR vérifie
+     * l'heure (422 si trop tôt) et ne fait le placement automatique qu'une seule fois.
+     */
+    public function placementExpire(Request $request, Partie $partie): JsonResponse
+    {
+        $this->monParticipant($request, $partie);
+
+        $resultat = (new MoteurDeJeu($partie))->placementExpire();
+        self::diffuserPlacementAutomatique($partie->fresh(), $resultat);
+
+        return response()->json(['redirection' => route('parties.show', $partie)]);
+    }
+
+    /**
+     * Prévient tous les joueurs d'un placement automatique (route ci-dessus et commande
+     * planifiée parties:verifier-chronos) : « X a été placé », puis la partie démarre.
+     */
+    public static function diffuserPlacementAutomatique(Partie $partie, array $resultat): void
+    {
+        foreach ($resultat['places'] as $participant) {
+            PlacementValide::diffuser($partie, $participant);
+        }
+        if ($partie->statut === 'en_cours') {
+            PartieDemarree::diffuser($partie);
+        }
+        if ($resultat['evenements']) {
+            TirEffectue::diffuser($partie, null, $resultat['evenements']);
+        }
+    }
+
+    /** L'échéance du placement et l'heure du serveur (ms), ou null s'il n'y a pas de chrono. */
+    public static function chronoPlacement(Partie $partie): ?array
+    {
+        if ($partie->statut !== 'placement' || $partie->fin_placement_at === null) {
+            return null;
+        }
+
+        return [
+            'fin' => $partie->fin_placement_at->getTimestampMs(),
+            'duree' => config('jeu.chrono.duree_placement'),
+            'maintenant' => now()->getTimestampMs(),
+            'url' => route('parties.placement.expire', $partie),
+        ];
+    }
+
     /** GET /parties/{partie} : maquette 08, la bataille. */
     public function show(Request $request, Partie $partie): View|RedirectResponse
     {
@@ -99,7 +148,7 @@ class PartieController extends Controller
         return match ($partie->statut) {
             // Placement validé mais les autres n'ont pas fini : écran d'attente
             'placement' => $moi->placement_valide
-                ? view('jeu.attente', ['partie' => $partie, 'etat' => EtatPartie::pour($moi)])
+                ? view('jeu.attente', ['partie' => $partie, 'etat' => EtatPartie::pour($moi), 'chrono' => self::chronoPlacement($partie)])
                 : redirect()->route('parties.placement', $partie),
             'terminee' => redirect()->route('parties.fin', $partie),
             default => view('jeu.partie', ['partie' => $partie, 'etat' => EtatPartie::pour($moi)]),

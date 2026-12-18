@@ -52,6 +52,8 @@ class EtatPartie
                 'finTourAt' => $partie->fin_tour_at?->getTimestampMs(),
                 'dureeTour' => $partie->fin_tour_at && $actif ? $actif->effet('chrono_du_tour', config('jeu.chrono.duree_tour')) : null,
                 'maintenant' => now()->getTimestampMs(),
+                // Chrono de PLACEMENT (en ligne, pendant le placement seulement)
+                'finPlacementAt' => $partie->statut === 'placement' ? $partie->fin_placement_at?->getTimestampMs() : null,
             ],
             // Réglages utiles au navigateur (heartbeat)
             'reglages' => [
@@ -87,6 +89,8 @@ class EtatPartie
                 'brouille' => $brouille,
                 // Pression : tours à venir avec un chrono réduit
                 'chronoReduit' => $moi->effet('chrono_reduit'),
+                // Chrono de placement écoulé : ma flotte a été placée au hasard par le serveur
+                'placementAuto' => (bool) $moi->effet('placement_auto', false),
             ],
             // Ma flotte : je vois tout
             'flotte' => $moi->navires()->with('typeBateau', 'exemplaireArme.arme')->orderBy('id')->get()

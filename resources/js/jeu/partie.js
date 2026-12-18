@@ -203,6 +203,9 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             scene.onClic = (c) => this.tirer(c);
             this.dessiner();
             this.noter(this.monTour ? 'La bataille commence. À toi de tirer !' : `La bataille commence. ${this.texteTour}`, 'info');
+            if (this.etat.moi.placementAuto) {
+                this.noter('Temps de placement écoulé : ta flotte et tes caisses ont été placées au hasard.', 'danger');
+            }
             this.decalage = this.etat.partie.maintenant - Date.now();
 
             if (this.enLigne) {
