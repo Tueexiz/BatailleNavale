@@ -270,8 +270,10 @@ class PartieController extends Controller
             return redirect()->route('parties.show', $partie);
         }
 
-        $adversaires = $partie->participants()->where('equipe', '!=', $moi->equipe)->with('user')->get();
-        $allies = $partie->participants()->where('equipe', $moi->equipe)->where('id', '!=', $moi->id)->with('user')->get();
+        // Tout est chargé en une fois (pas une requête par adversaire : jusqu'à 16 en 16v16)
+        $participants = $partie->participants()->with('user', 'navires.typeBateau')->get();
+        $adversaires = $participants->where('equipe', '!=', $moi->equipe)->values();
+        $allies = $participants->where('equipe', $moi->equipe)->where('id', '!=', $moi->id)->values();
 
         // Partie abandonnée par tous les joueurs : ni victoire ni défaite (equipe_gagnante = null)
         $vue = match (true) {
@@ -287,14 +289,14 @@ class PartieController extends Controller
             'adversaires' => $adversaires,
             'allies' => $allies,
             // Celui qui a abandonné (s'il y en a un) : l'écran de fin l'explique
-            'abandon' => $partie->participants()->get()->first(fn ($p) => $p->effet('abandon', false)),
+            'abandon' => $participants->first(fn ($p) => $p->effet('abandon', false)),
             // Victoire par forfait : les adversaires déconnectés
-            'forfait' => $partie->participants()->get()->first(fn ($p) => $p->effet('forfait', false)),
+            'forfait' => $participants->first(fn ($p) => $p->effet('forfait', false)),
             // Revanche : retour au salon si la partie venait d'un salon dont je suis encore membre
             'salon' => $partie->salon && $partie->salon->aPourMembre($request->user()) ? $partie->salon : null,
             'caisses' => $moi->caissesRecuperees()->get(),
             'naviresPerdus' => $moi->navires()->where('est_coule', true)->with('typeBateau')->get(),
-            'naviresCoules' => $adversaires->flatMap(fn ($a) => $a->navires()->where('est_coule', true)->with('typeBateau')->get()),
+            'naviresCoules' => $adversaires->flatMap(fn ($a) => $a->navires->where('est_coule', true)),
             'tirsRecus' => $adversaires->sum('nb_tirs'),
             'touchesRecues' => $adversaires->sum('nb_touches'),
         ]);
