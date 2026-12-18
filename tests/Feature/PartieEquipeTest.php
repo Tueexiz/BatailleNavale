@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Jeu\MoteurDeJeu;
+use App\Models\Arme;
 use App\Models\Caisse;
+use App\Models\ExemplaireArme;
 use App\Models\Partie;
+use App\Models\TypeBateau;
 use App\Models\User;
 use Database\Seeders\CatalogueSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -117,6 +120,31 @@ class PartieEquipeTest extends TestCase
         $this->assertSame([], $etat['grilleEnnemie']['naviresCoules']);
         $this->assertCount(6, $etat['grilleEnnemie']['caisses']); // les caisses de toute l'équipe
         $this->assertCount(4, $etat['participants']);
+    }
+
+    public function test_les_cases_revelees_par_un_sonar_sont_partagees_avec_les_coequipiers(): void
+    {
+        // A1 a un Sonar équipé sur son premier navire, déjà chargé
+        $premierType = TypeBateau::orderBy('id')->first();
+        ExemplaireArme::create([
+            'user_id' => $this->a1->id,
+            'arme_id' => Arme::where('effet', 'sonar_3x3')->value('id'),
+            'type_bateau_equipe_id' => $premierType->id,
+        ]);
+        $partie = $this->partie2v2();
+        $navire = $this->participantDe($partie, $this->a1)->navires()->where('type_bateau_id', $premierType->id)->first();
+        $navire->update(['compteur_recharge' => 99]);
+
+        // A1 tire en (1, 1) : le sonar révèle la zone 3×3 autour (la flotte de B1 est sur la ligne 0)
+        $this->actingAs($this->a1)->postJson("/parties/{$partie->id}/tirs", ['x' => 1, 'y' => 1])->assertOk();
+
+        $revelees = fn (User $joueur) => collect($this->actingAs($joueur)->getJson("/parties/{$partie->id}/etat")->json('grilleEnnemie.revelees'));
+        // A1 et son coéquipier A2 voient les mêmes 9 cases (ligne 0 occupée, ligne 2 aussi)
+        $this->assertCount(9, $revelees($this->a1));
+        $this->assertEqualsCanonicalizing($revelees($this->a1)->all(), $revelees($this->a2)->all());
+        $this->assertTrue($revelees($this->a2)->firstWhere(fn ($r) => $r['x'] === 0 && $r['y'] === 0)['occupe']);
+        // Les adversaires, eux, ne reçoivent rien
+        $this->assertCount(0, $revelees($this->b1));
     }
 
     public function test_un_coequipier_ramasse_la_caisse_qu_il_tire(): void
