@@ -123,11 +123,28 @@ class EtatPartie
                 // Les caisses de mon équipe (en équipe, n'importe quel coéquipier peut les ramasser)
                 'caisses' => Caisse::whereHas('poseur', fn ($q) => $q->where('partie_id', $partie->id)->where('equipe', $moi->equipe))->get()
                     ->map(fn ($c) => ['x' => $c->x, 'y' => $c->y, 'recuperee' => $c->recupere_par_id !== null && ! isset($casesBrouillees["{$c->x},{$c->y}"])])->all(),
-                'revelees' => array_values($moi->effet('revelees', [])),
+                // Cases révélées (sonar, fusée éclairante, éclaireurs) : PARTAGÉES par toute l'équipe
+                'revelees' => self::revelationsDeLEquipe($moi, $participants),
             ],
             'prochaineArme' => $prochaineArme?->exemplaireArme->arme->nom,
             'series' => Serie::orderBy('tirs_requis')->get(['nom', 'tirs_requis', 'description'])->toArray(),
         ];
+    }
+
+    /**
+     * Les cases révélées par MOI et par mes COÉQUIPIERS (en 1v1 : seulement les miennes).
+     * Chaque participant garde ses révélations dans ses effets (effets.revelees, clé "x,y") ;
+     * on les réunit ici : la grille ennemie est commune à toute l'équipe.
+     */
+    private static function revelationsDeLEquipe(Participant $moi, $participants): array
+    {
+        $revelees = [];
+        foreach ($participants->where('equipe', $moi->equipe) as $coequipier) {
+            // La clé "x,y" évite les doublons si deux coéquipiers ont révélé la même case
+            $revelees = array_merge($revelees, $coequipier->effet('revelees', []));
+        }
+
+        return array_values($revelees);
     }
 
     /**
