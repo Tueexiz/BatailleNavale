@@ -535,8 +535,10 @@ class MoteurDeJeu
         $navire = $this->navireEn($cible, $x, $y);
         $caisse = Caisse::where('equipe_cible', $cible)->where('x', $x)->where('y', $y)
             ->whereNull('recupere_par_id')
-            // Une caisse ne se ramasse que par l'équipe qui l'a posée (cf. règle des caisses)
-            ->whereHas('poseur', fn ($q) => $q->where('equipe', $tireur->equipe))
+            // Une caisse ne se ramasse que par l'équipe qui l'a posée (cf. règle des caisses),
+            // et seulement dans CETTE partie : sans le filtre partie_id, on ramassait les caisses
+            // oubliées d'autres parties posées aux mêmes coordonnées.
+            ->whereHas('poseur', fn ($q) => $q->where('partie_id', $this->partie->id)->where('equipe', $tireur->equipe))
             ->first();
 
         $resultat = $navire ? 'touche' : ($caisse ? 'caisse' : 'rate');
