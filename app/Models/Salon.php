@@ -16,12 +16,19 @@ use Illuminate\Validation\ValidationException;
  *
  * taille_equipe : 1 = 1v1, 2 = 2v2 ... 16 = 16v16.
  * statut : ouvert (on peut rejoindre) | en_partie | ferme (plus personne dedans).
+ * est_prive : true = caché de la liste publique (rejoindre par code ou invitation seulement).
  */
 class Salon extends Model
 {
     protected $table = 'salons';
 
-    protected $fillable = ['code', 'hote_id', 'taille_equipe', 'statut'];
+    protected $fillable = ['code', 'hote_id', 'taille_equipe', 'statut', 'est_prive'];
+
+    protected function casts(): array
+    {
+        // est_prive : absent de la liste publique, on ne le rejoint que par code ou invitation
+        return ['est_prive' => 'boolean'];
+    }
 
     /** Caractères du code : sans 0/O ni 1/I, qu'on confond à l'oral. */
     private const ALPHABET_CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -62,10 +69,10 @@ class Salon extends Model
         return $code;
     }
 
-    /** L'hôte crée le salon et s'y place dans l'équipe 1. */
-    public static function creerPar(User $hote, int $tailleEquipe): self
+    /** L'hôte crée le salon (public ou privé) et s'y place dans l'équipe 1. */
+    public static function creerPar(User $hote, int $tailleEquipe, bool $estPrive = false): self
     {
-        return DB::transaction(function () use ($hote, $tailleEquipe) {
+        return DB::transaction(function () use ($hote, $tailleEquipe, $estPrive) {
             self::quitterTousLesSalons($hote);
 
             $salon = self::create([
@@ -73,6 +80,7 @@ class Salon extends Model
                 'hote_id' => $hote->id,
                 'taille_equipe' => $tailleEquipe,
                 'statut' => 'ouvert',
+                'est_prive' => $estPrive,
             ]);
             $salon->membres()->attach($hote->id, ['equipe' => 1, 'est_pret' => false]);
             self::changerPresence([$hote->id], 'en_salon');
@@ -108,17 +116,22 @@ class Salon extends Model
     /** Un joueur rejoint : il va dans l'équipe la moins remplie (l'équipe 1 en cas d'égalité). */
     public function ajouterMembre(User $joueur): void
     {
-        if ($this->aPourMembre($joueur)) {
-            return; // déjà dedans : rien à faire
-        }
-        if ($this->statut !== 'ouvert') {
-            throw ValidationException::withMessages(['code' => 'Ce salon n\'accepte plus de joueurs.']);
-        }
-        if ($this->estComplet()) {
-            throw ValidationException::withMessages(['code' => 'Ce salon est complet.']);
-        }
-
         DB::transaction(function () use ($joueur) {
+            // VERROU : deux joueurs qui prennent la dernière place en même temps ne peuvent pas
+            // entrer tous les deux. Le 2e attend, relit le salon (complet) et est refusé.
+            self::whereKey($this->id)->lockForUpdate()->first();
+            $this->refresh();
+
+            if ($this->aPourMembre($joueur)) {
+                return; // déjà dedans : rien à faire
+            }
+            if ($this->statut !== 'ouvert') {
+                throw ValidationException::withMessages(['code' => 'Ce salon n\'accepte plus de joueurs.']);
+            }
+            if ($this->estComplet()) {
+                throw ValidationException::withMessages(['code' => 'Ce salon est complet.']);
+            }
+
             self::quitterTousLesSalons($joueur);
             $equipe = $this->nombreDansEquipe(1) <= $this->nombreDansEquipe(2) ? 1 : 2;
             $this->membres()->attach($joueur->id, ['equipe' => $equipe, 'est_pret' => false]);
@@ -275,6 +288,7 @@ class Salon extends Model
             'tailleEquipe' => $this->taille_equipe,
             'mode' => $this->taille_equipe === 1 ? '1v1' : "{$this->taille_equipe}v{$this->taille_equipe}",
             'statut' => $this->statut,
+            'estPrive' => $this->est_prive,
             'hoteId' => $this->hote_id,
             'membres' => $membres->map(fn (User $m) => [
                 'id' => $m->id,

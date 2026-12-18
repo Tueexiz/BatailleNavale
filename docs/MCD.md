@@ -18,8 +18,8 @@ Légende (Merise) :
 | **ARME** | Arme spéciale vendue en boutique (catalogue) | nom, description, niveau_requis, prix, recharge_tirs (nb de tirs normaux avant activation), effet |
 | **EXEMPLAIRE_ARME** | Une arme **achetée** : une ligne par exemplaire | date_achat |
 | **SERIE** | Bonus de série de tirs (scorestreak, catalogue) | nom, description, tirs_requis, effet, cible (soi / adversaire) |
-| **SALON** | Lobby d'avant-partie | code, taille_equipe (1 à 16), statut |
-| **PARTIE** | Un match | mode (ia / 1v1 / equipe), taille_grille, statut (placement / en_cours / terminee), numero_tour, fin_tour (échéance du chrono), equipe_gagnante |
+| **SALON** | Lobby d'avant-partie | code, taille_equipe (1 à 16), statut, est_prive (privé = absent de la liste publique, accessible par code ou invitation) |
+| **PARTIE** | Un match | mode (ia / 1v1 / equipe), taille_grille, statut (placement / en_cours / terminee), numero_tour, fin_placement (échéance du placement), fin_tour (échéance du chrono), equipe_gagnante (vide = partie abandonnée, sans vainqueur) |
 | **PARTICIPANT** | Un joueur **dans une partie** donnée (ou l'IA) | equipe (1 ou 2), est_ia, placement_valide, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee, tours_manques, derniere_activite, effets (JSON : tirs bonus, brouillage, cases révélées…) |
 | **NAVIRE** | Un bateau posé sur une grille pendant une partie | x, y, orientation (H/V), est_coule, compteur_recharge |
 | **CAISSE** | Caisse bonus posée sur la grille adverse | equipe_cible, x, y, gain_monnaie, gain_xp |
@@ -57,6 +57,8 @@ Légende (Merise) :
 6. **effets (JSON)** : les effets temporaires d'une partie (tirs bonus, tours de brouillage, cases révélées). Ils changent souvent de forme et ne sont jamais recherchés en SQL, donc une colonne JSON suffit au lieu de créer une table par effet.
 7. **Taille de grille** : 10×10 en 1v1, puis elle grandit avec le nombre de joueurs par équipe : `ceil(10 × √n)`, soit 15×15 en 2v2 et 40×40 en 16v16. Elle est stockée dans `parties.taille_grille`.
 8. **Chrono et présence** : `fin_tour` est l'heure limite du tour en cours, fixée par le serveur. `derniere_activite` est mise à jour par le signal de présence envoyé toutes les 15 s. `tours_manques` compte les tours perdus au chrono d'affilée. Un joueur qui a manqué 3 tours, ou qui n'a donné aucun signal depuis 60 s, est déconnecté, et l'adversaire peut réclamer le forfait.
+9. **Chrono de placement** : `fin_placement` est l'heure limite pour placer sa flotte en ligne. Passé ce délai, le serveur place au hasard les flottes non validées et la bataille commence. Une partie dont **tous** les humains sont partis depuis 5 min est terminée **sans vainqueur** (`equipe_gagnante` reste vide).
+10. **Salon privé** : `est_prive` (booléen, faux par défaut). Un salon privé n'apparaît pas dans la liste publique ; on le rejoint avec son code ou par invitation.
 
 ---
 
@@ -75,9 +77,9 @@ Règles de passage :
 - **armes** (<u>id</u>, nom, description, niveau_requis, prix, recharge_tirs, effet, #type_bateau_id NULL)
 - **exemplaires_armes** (<u>id</u>, #user_id, #arme_id, #type_bateau_equipe_id NULL, created_at) — UNIQUE(user_id, type_bateau_equipe_id)
 - **series** (<u>id</u>, nom, description, tirs_requis, effet, cible)
-- **salons** (<u>id</u>, code, #hote_id, taille_equipe, statut, created_at)
+- **salons** (<u>id</u>, code, #hote_id, taille_equipe, statut, est_prive, created_at)
 - **membres_salon** (<u>#salon_id, #user_id</u>, equipe, est_pret) — *table de liaison n,n*
-- **parties** (<u>id</u>, #salon_id NULL, mode, taille_grille, statut, numero_tour, fin_tour_at, equipe_gagnante, debut_at, fin_at)
+- **parties** (<u>id</u>, #salon_id NULL, mode, taille_grille, statut, numero_tour, fin_placement_at, fin_tour_at, equipe_gagnante NULL, debut_at, fin_at)
 - **participants** (<u>id</u>, #partie_id, #user_id NULL, equipe, est_ia, placement_valide, ordre_tour, serie_en_cours, meilleure_serie, nb_tirs, nb_touches, xp_gagne, monnaie_gagnee, tours_manques, derniere_activite_at, effets JSON)
 - **navires** (<u>id</u>, #participant_id, #type_bateau_id, #exemplaire_arme_id NULL, x, y, orientation, est_coule, compteur_recharge)
 - **caisses** (<u>id</u>, #participant_id, #recupere_par_id NULL, equipe_cible, x, y, gain_monnaie, gain_xp)

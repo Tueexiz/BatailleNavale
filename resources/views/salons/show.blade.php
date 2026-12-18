@@ -5,6 +5,7 @@
     <div x-data="salon(@js([
             'etat' => $etat,
             'moiId' => auth()->id(),
+            'amis' => $amis,
             'urls' => [
                 'etat' => route('salons.etat', $salon),
                 'presence' => route('salons.presence', $salon),
@@ -24,6 +25,7 @@
                 <p class="titre-section">Salon multijoueur</p>
                 <h1 class="font-titre text-3xl"><span x-text="etat.mode"></span>
                     <span class="text-base text-slate-400" x-text="etat.tailleEquipe === 1 ? 'duel' : 'équipes'"></span>
+                    <span x-show="etat.estPrive" class="ms-2 align-middle text-xs px-2 py-0.5 rounded bg-or/20 text-or font-sans" title="Absent de la liste publique">🔒 privé</span>
                 </h1>
             </div>
             <div class="text-center">
@@ -107,12 +109,40 @@
             <p class="w-full text-sm text-alerte" x-show="erreur" x-text="erreur"></p>
         </section>
 
-        {{-- Inviter un joueur par son pseudo (le système d'amis complet est sur une autre branche) --}}
-        <form class="panneau p-5 flex flex-wrap items-center gap-3" @submit.prevent="inviter()">
-            <h2 class="titre-section w-full">Inviter un joueur</h2>
-            <x-text-input x-model="pseudoInvite" placeholder="Pseudo du joueur" class="flex-1 min-w-[200px]" />
-            <x-secondary-button type="submit" x-bind:disabled="!pseudoInvite">Envoyer l'invitation</x-secondary-button>
-            <p class="w-full text-sm" :class="invitationOk ? 'text-radar' : 'text-alerte'" x-text="messageInvitation"></p>
-        </form>
+        {{-- Inviter : un ami en ligne d'un clic, ou n'importe quel joueur par son pseudo --}}
+        <section class="panneau p-5 space-y-4">
+            <h2 class="titre-section">Inviter un joueur</h2>
+            <div class="grid md:grid-cols-2 gap-5">
+                <div>
+                    <h3 class="text-sm text-slate-300 mb-2">Mes amis en ligne</h3>
+                    <ul class="space-y-2 max-h-56 overflow-y-auto pe-1" data-test="amis-en-ligne">
+                        <template x-for="ami in amis" :key="ami.id">
+                            <li class="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-acier">
+                                <span class="flex items-center gap-2 min-w-0">
+                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="ami.presence === 'en_ligne' ? 'bg-radar' : 'bg-or'"></span>
+                                    <span class="truncate" x-text="ami.pseudo"></span>
+                                    <span class="text-xs text-slate-400" x-text="statutAmi(ami)"></span>
+                                </span>
+                                <button type="button" x-show="!ami.dansLeSalon && !etat.membres.some((m) => m.id === ami.id)"
+                                        @click="inviterAmi(ami)" :disabled="invites.includes(ami.id)"
+                                        class="text-xs font-titre uppercase tracking-widest px-3 py-1 rounded border border-radar text-radar hover:bg-radar/10 disabled:opacity-40"
+                                        x-text="invites.includes(ami.id) ? 'Invité ✓' : 'Inviter'"></button>
+                            </li>
+                        </template>
+                        <li x-show="amis.length === 0" class="text-sm text-slate-500">Aucun ami en ligne pour l'instant.
+                            <a href="{{ route('profil', ['onglet' => 'amis']) }}" class="text-radar hover:underline">Ajouter des amis</a></li>
+                    </ul>
+                </div>
+                <form class="space-y-2" @submit.prevent="inviter()">
+                    <h3 class="text-sm text-slate-300">Par pseudo</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <x-text-input x-model="pseudoInvite" placeholder="Pseudo du joueur" class="flex-1 min-w-[160px]" />
+                        <x-secondary-button type="submit" x-bind:disabled="!pseudoInvite">Envoyer</x-secondary-button>
+                    </div>
+                    <p class="text-xs text-slate-400">Il recevra l'invitation sur n'importe quelle page du site. Sinon, donne-lui le code du salon.</p>
+                </form>
+            </div>
+            <p class="text-sm" :class="invitationOk ? 'text-radar' : 'text-alerte'" x-text="messageInvitation"></p>
+        </section>
     </div>
 </x-app-layout>

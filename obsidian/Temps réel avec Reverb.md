@@ -18,11 +18,12 @@ Retour : [[00 - Accueil]]
 - `routes/channels.php` : qui a le droit d'écouter quel canal (salon, partie, invitations)
 - Tous les événements, canaux et le déroulé d'un tir : → [[Salon et multijoueur]]
 
-## Lancer en local (3 terminaux)
+## Lancer en local (4 terminaux)
 ```bash
 php artisan serve          # le site, http://localhost:8000
 npm run dev                # Vite : JS/CSS
 php artisan reverb:start   # le serveur WebSocket (port 8080 par défaut)
+php artisan schedule:work  # chronos et parties abandonnées (filet de sécurité) → [[Chrono et déconnexion]]
 ```
 - Ajouter `--debug` à `reverb:start` pour voir passer les messages.
 - **Pas de worker** (`queue:work`) à lancer : nos événements sont `ShouldBroadcastNow`.

@@ -1,0 +1,46 @@
+# Intégration continue : à chaque push et à chaque pull request, GitHub lance
+# toute la suite de tests sur une machine neuve (Ubuntu, PHP 8.3, Node 20).
+# phpunit.xml utilise SQLite en mémoire : pas besoin de MySQL ici.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, intl
+          coverage: none
+
+      - name: Installer Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Dépendances PHP (composer install)
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Dépendances JavaScript (npm ci)
+        run: npm ci
+
+      - name: Compiler le front (Vite) — les vues de test en ont besoin
+        run: npm run build
+
+      - name: Préparer le .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Lancer les tests
+        run: php artisan test

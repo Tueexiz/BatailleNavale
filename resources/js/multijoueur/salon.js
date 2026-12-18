@@ -10,9 +10,13 @@
  * Les boutons appellent le serveur en AJAX ; c'est lui qui décide et qui diffuse.
  * Toutes les 15 s, un heartbeat (POST presence) prouve que je suis encore là.
  */
-export function salon({ etat, moiId, urls }) {
+import { quandLeJoueurRevient } from '../presence';
+
+export function salon({ etat, moiId, urls, amis = [] }) {
     return {
         etat,
+        amis, // mes amis en ligne (rafraîchis par le heartbeat) : { id, pseudo, niveau, presence, dansLeSalon }
+        invites: [], // ids des amis déjà invités depuis cette page
         moiId,
         connectes: [], // ids des joueurs qui ont la page ouverte
         occupe: false,
@@ -39,14 +43,18 @@ export function salon({ etat, moiId, urls }) {
 
             // Heartbeat du salon : je suis là. Au passage, le serveur retire les membres
             // muets depuis plus de 60 s (onglet fermé) et renvoie le nouvel état.
-            setInterval(async () => {
+            const signeDeVie = async () => {
                 try {
                     const { data } = await window.axios.post(urls.presence);
                     this.mettreAJour(data);
+                    this.amis = data.amis ?? this.amis;
                 } catch (e) {
                     // réseau coupé : on réessaiera
                 }
-            }, urls.intervallePresence * 1000);
+            };
+            setInterval(signeDeVie, urls.intervallePresence * 1000);
+            // Retour sur l'onglet (les timers étaient ralentis) : heartbeat immédiat
+            quandLeJoueurRevient(signeDeVie);
         },
 
         membresDe(equipe) {
@@ -102,17 +110,30 @@ export function salon({ etat, moiId, urls }) {
             if (reponse) window.location = reponse.url;
         },
 
-        async inviter() {
+        /** Invite un joueur par son pseudo (champ texte, ou bouton « Inviter » d'un ami). */
+        async inviter(pseudo = this.pseudoInvite) {
             this.messageInvitation = '';
             try {
-                const { data } = await window.axios.post(urls.inviter, { pseudo: this.pseudoInvite });
+                const { data } = await window.axios.post(urls.inviter, { pseudo });
                 this.invitationOk = true;
                 this.messageInvitation = data.message;
-                this.pseudoInvite = '';
+                if (pseudo === this.pseudoInvite) this.pseudoInvite = '';
+                return true;
             } catch (e) {
                 this.invitationOk = false;
                 this.messageInvitation = e.response?.data?.message ?? 'Erreur réseau, réessaie.';
+                return false;
             }
+        },
+
+        async inviterAmi(ami) {
+            if (await this.inviter(ami.pseudo)) this.invites.push(ami.id);
+        },
+
+        /** Texte du statut d'un ami. */
+        statutAmi(ami) {
+            if (ami.dansLeSalon || this.etat.membres.some((m) => m.id === ami.id)) return 'dans le salon';
+            return { en_ligne: 'en ligne', en_salon: 'dans un salon', en_partie: 'en partie' }[ami.presence] ?? ami.presence;
         },
 
         async copierCode() {

@@ -64,6 +64,9 @@
                     @include('jeu.partials.stat', ['valeur' => $stats['precision'].'%', 'label' => 'précision'])
                     @include('jeu.partials.stat', ['valeur' => $stats['meilleure_serie'], 'label' => 'meilleure série', 'couleur' => 'text-or'])
                     @include('jeu.partials.stat', ['valeur' => $stats['caisses'], 'label' => 'caisses ramassées', 'couleur' => 'text-or'])
+                    @if ($stats['sans_vainqueur'])
+                        @include('jeu.partials.stat', ['valeur' => $stats['sans_vainqueur'], 'label' => 'abandonnées (sans vainqueur)'])
+                    @endif
                 </div>
             </section>
 
@@ -73,11 +76,17 @@
                     @php
                         $partie = $participation->partie;
                         $gagne = $participation->equipe === $partie->equipe_gagnante;
+                        // Partie abandonnée par tous les joueurs : sans vainqueur
+                        [$resultat, $couleur] = match (true) {
+                            $partie->equipe_gagnante === null => ['Abandonnée', 'text-slate-400'],
+                            $gagne => ['Victoire', 'text-radar'],
+                            default => ['Défaite', 'text-alerte'],
+                        };
                         $adversaires = $partie->participants->where('equipe', '!=', $participation->equipe);
                         $nomAdversaires = $adversaires->map(fn ($a) => $a->est_ia ? 'IA' : ($a->user?->pseudo ?? 'Joueur supprimé'))->join(', ');
                     @endphp
                     <a href="{{ route('parties.fin', $partie) }}" class="flex items-center justify-between gap-3 py-3 border-b border-acier/50 last:border-0 hover:bg-white/5 px-2 rounded">
-                        <span class="font-titre w-24 {{ $gagne ? 'text-radar' : 'text-alerte' }}">{{ $gagne ? 'Victoire' : 'Défaite' }}</span>
+                        <span class="font-titre w-24 {{ $couleur }}">{{ $resultat }}</span>
                         <span class="flex-1 truncate">contre {{ $nomAdversaires }}</span>
                         <span class="text-sm text-slate-400">{{ $partie->fin_at?->format('d/m/Y H:i') }}</span>
                     </a>

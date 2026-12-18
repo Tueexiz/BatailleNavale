@@ -1,4 +1,6 @@
 @php($joueur = Auth::user())
+{{-- Brouillage radar (page de bataille) : le trésor et le niveau trahiraient une caisse ramassée --}}
+@php($tresorMasque = $tresorMasque ?? false)
 <nav x-data="{ open: false }" class="bg-abysse/80 backdrop-blur border-b border-acier/60 sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
@@ -19,9 +21,9 @@
 
             <div class="hidden sm:flex sm:items-center sm:gap-5">
                 {{-- Niveau + monnaie toujours visibles --}}
-                <span class="text-xs uppercase tracking-widest text-slate-400">Niv. <span class="font-titre text-base text-radar">{{ $joueur->niveau }}</span></span>
+                <span class="text-xs uppercase tracking-widest text-slate-400">Niv. <span class="font-titre text-base text-radar">{{ $tresorMasque ? '?' : $joueur->niveau }}</span></span>
                 <span class="flex items-center gap-1 font-titre text-or">
-                    <x-icone-piece class="w-4 h-4" /> {{ number_format($joueur->monnaie, 0, ',', ' ') }}
+                    <x-icone-piece class="w-4 h-4" /> {{ $tresorMasque ? '?' : number_format($joueur->monnaie, 0, ',', ' ') }}
                 </span>
 
                 <x-dropdown align="right" width="48">
@@ -69,7 +71,7 @@
         <div class="py-3 px-4 border-t border-acier/60 flex justify-between items-center">
             <div>
                 <div class="font-medium text-slate-100">{{ $joueur->pseudo }}</div>
-                <div class="text-sm text-slate-400">Niv. {{ $joueur->niveau }} · <span class="text-or">{{ $joueur->monnaie }} pièces</span></div>
+                <div class="text-sm text-slate-400">Niv. {{ $tresorMasque ? '?' : $joueur->niveau }} · <span class="text-or">{{ $tresorMasque ? '?' : $joueur->monnaie }} pièces</span></div>
             </div>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

@@ -403,4 +403,56 @@ class ChronoDeconnexionTest extends TestCase
         $this->assertSame(0, $etat['moi']['serie']); // le tir dans l'eau a cassé la série
         $this->assertSame(1, $etat['moi']['touches']);
     }
+
+    /** Le Moussaillon subit un brouillage radar (2 tirs) et a déjà une série de $serie touches. */
+    private function moussaillonBrouille(Partie $partie, int $serie): void
+    {
+        $moussaillon = $this->participantDe($partie, $this->moussaillon);
+        $moussaillon->definirEffet('brouillage', 2);
+        $moussaillon->serie_en_cours = $serie;
+        $moussaillon->save();
+    }
+
+    public function test_le_brouillage_masque_aussi_les_tirs_bonus_et_le_tresor(): void
+    {
+        $partie = $this->partie1v1();
+        $this->moussaillonBrouille($partie, 6);
+        $this->tirer($partie, $this->amiral, 9, 9);
+
+        // 7e touche d'affilée : « Barrage » (3 tirs bonus)... que le Moussaillon ne doit pas deviner
+        $reponse = $this->tirer($partie, $this->moussaillon, 0, 0);
+        $this->assertSame(3, $this->participantDe($partie, $this->moussaillon)->effet('tirs_bonus') + 1); // 1 déjà consommé
+        $this->assertNull(collect($reponse->json('evenements'))->firstWhere('type', 'serie'));
+        $this->assertNull($reponse->json('etat.moi.tirsBonus'));
+        $bonus = collect($reponse->json('evenements'))->firstWhere('type', 'tir_bonus');
+        $this->assertNull($bonus['restants']);
+
+        // La barre du haut cache aussi le trésor et le niveau
+        $this->actingAs($this->moussaillon)->get("/parties/{$partie->id}")->assertOk()
+            ->assertSee('<span class="font-titre text-base text-radar">?</span>', false);
+        // Sans brouillage, l'Amiral voit les siens
+        $this->actingAs($this->amiral)->get("/parties/{$partie->id}")->assertOk()
+            ->assertDontSee('<span class="font-titre text-base text-radar">?</span>', false);
+    }
+
+    public function test_les_cases_revelees_pendant_le_brouillage_sont_cachees_jusqu_a_la_fin(): void
+    {
+        $partie = $this->partie1v1();
+        $this->moussaillonBrouille($partie, 2);
+        $this->tirer($partie, $this->amiral, 9, 9);
+
+        // 3e touche d'affilée : « Éclaireurs » révèle une zone 3×3... cachée au tireur brouillé
+        $reponse = $this->tirer($partie, $this->moussaillon, 0, 0);
+        $this->assertNull(collect($reponse->json('evenements'))->firstWhere('type', 'serie'));
+        $this->assertSame([], $reponse->json('etat.grilleEnnemie.revelees'));
+        $this->assertNotEmpty($this->participantDe($partie, $this->moussaillon)->effet('revelees'));
+
+        // 2e tir brouillé, puis le brouillage se termine au tour suivant : la zone apparaît
+        $this->tirer($partie, $this->amiral, 9, 8);
+        $this->tirer($partie, $this->moussaillon, 9, 9);
+        $this->tirer($partie, $this->amiral, 9, 7);
+        $revelees = $this->actingAs($this->moussaillon)->getJson("/parties/{$partie->id}/etat")->json('grilleEnnemie.revelees');
+        $this->assertNotEmpty($revelees);
+        $this->assertArrayNotHasKey('brouille', $revelees[0]);
+    }
 }

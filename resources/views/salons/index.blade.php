@@ -37,6 +37,10 @@
                         @endfor
                     </select>
                 </label>
+                <label class="flex items-start gap-2 text-sm text-slate-300">
+                    <input type="checkbox" name="est_prive" value="1" class="mt-0.5 rounded bg-abysse border-acier text-radar focus:ring-radar">
+                    <span>Salon privé <span class="block text-xs text-slate-400">Caché de la liste : on ne le rejoint qu'avec son code ou ton invitation.</span></span>
+                </label>
                 <p class="text-xs text-slate-400">Tu seras l'hôte : tu lances la partie quand tout le monde est prêt. Un code court te permet d'inviter tes amis.</p>
                 <x-primary-button class="w-full">Créer le salon</x-primary-button>
             </form>
@@ -54,7 +58,7 @@
 
         {{-- Liste des salons ouverts --}}
         <section class="panneau p-6">
-            <h2 class="titre-section mb-4">Salons ouverts ({{ $salonsOuverts->count() }})</h2>
+            <h2 class="titre-section mb-4">Salons publics ouverts ({{ $salonsOuverts->count() }})</h2>
             @forelse ($salonsOuverts as $salon)
                 <div class="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-acier/50 last:border-0">
                     <div class="flex items-center gap-4">

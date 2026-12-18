@@ -31,7 +31,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/parties/{partie}/allies', [PartieController::class, 'allies'])->name('parties.allies');
     Route::post('/parties/{partie}/abandon', [PartieController::class, 'abandonner'])->name('parties.abandon');
 
-    // Chrono de tour et déconnexion
+    // Chronos (tour et placement) et déconnexion
+    Route::post('/parties/{partie}/placement-expire', [PartieController::class, 'placementExpire'])->name('parties.placement.expire');
     Route::post('/parties/{partie}/temps-ecoule', [PartieController::class, 'tempsEcoule'])->name('parties.temps-ecoule');
     Route::post('/parties/{partie}/presence', [PartieController::class, 'presence'])->name('parties.presence');
     Route::post('/parties/{partie}/forfait', [PartieController::class, 'forfait'])->name('parties.forfait');

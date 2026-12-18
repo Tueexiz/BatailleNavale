@@ -30,7 +30,18 @@ Retour : [[00 - Accueil]]
 | PARTICIPANT (`participants`) | `derniere_activite_at` | DATETIME (timestamp), nullable | NULL | dernier heartbeat pendant la partie |
 | JOUEUR (`users`) | `derniere_activite_at` | DATETIME (timestamp), nullable | NULL | dernière activité sur le site (« en ligne », salon) |
 
-Migration : `database/migrations/2026_12_17_000001_ajouter_chrono_et_presence.php`. Le diagramme `docs/MCD.drawio` (autre branche) reste à compléter avec ces 4 attributs.
+Migration : `database/migrations/2026_12_17_000001_ajouter_chrono_et_presence.php`.
+
+## Attributs ajoutés pendant les finitions (2026-12-18)
+| Entité (table) | Attribut | Type | Défaut | Rôle |
+|---|---|---|---|---|
+| PARTIE (`parties`) | `fin_placement_at` | DATETIME (timestamp), nullable | NULL | échéance du placement en ligne ; à 0, placement automatique des flottes non validées |
+| SALON (`salons`) | `est_prive` | BOOLEAN | faux | salon absent de la liste publique (on entre par code ou invitation) |
+
+Migrations : `2026_12_18_000001_ajouter_chrono_placement.php` et `2026_12_18_000002_ajouter_salon_prive.php`.
+`parties.equipe_gagnante` était déjà nullable : une partie **abandonnée par tous** se termine avec `equipe_gagnante = NULL` (sans vainqueur).
+
+Le diagramme `docs/MCD.drawio` contient tous ces attributs (chrono, présence, placement, salon privé).
 
 ## Passage MCD → MLD
 - 1,1 ↔ 0,n → **clé étrangère** côté 1,1
