@@ -98,7 +98,7 @@ class SalonController extends Controller
         }
         $this->retirerLesInactifs($salon);
 
-        return view('salons.show', ['salon' => $salon, 'etat' => $salon->etat()]);
+        return view('salons.show', ['salon' => $salon, 'etat' => $salon->etat(), 'amis' => $this->amisEnLigne($request->user(), $salon)]);
     }
 
     /** GET /salons/{salon}/etat (JSON) : pour se resynchroniser. */
@@ -120,7 +120,8 @@ class SalonController extends Controller
         $request->user()->noterActivite(forcer: true);
         $this->retirerLesInactifs($salon);
 
-        return response()->json($salon->etat());
+        // + ma liste d'amis en ligne (à inviter), rafraîchie à chaque battement
+        return response()->json($salon->etat() + ['amis' => $this->amisEnLigne($request->user(), $salon)]);
     }
 
     /** POST /salons/{salon}/quitter. Si l'hôte part, un autre membre devient hôte. */
@@ -205,6 +206,27 @@ class SalonController extends Controller
     }
 
     /* --------------------------------------------------------------------- */
+
+    /**
+     * Mes amis EN LIGNE (pour les inviter d'un clic), avec leur statut :
+     * en_ligne, en_salon ou en_partie (accesseur User::presence). Ceux qui sont
+     * déjà dans ce salon sont signalés (pas de bouton « Inviter »).
+     */
+    private function amisEnLigne(User $moi, Salon $salon): array
+    {
+        $membres = $salon->membres()->pluck('users.id')->all();
+
+        return $moi->amis()
+            ->filter(fn (User $ami) => $ami->presence !== 'hors_ligne')
+            ->sortBy('pseudo')
+            ->map(fn (User $ami) => [
+                'id' => $ami->id,
+                'pseudo' => $ami->pseudo,
+                'niveau' => $ami->niveau,
+                'presence' => $ami->presence,
+                'dansLeSalon' => in_array($ami->id, $membres),
+            ])->values()->all();
+    }
 
     /** Diffuse le nouvel état à tous les membres, et le renvoie aussi en réponse. */
     private function repondre(Salon $salon): JsonResponse
