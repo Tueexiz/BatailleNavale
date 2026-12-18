@@ -12,7 +12,9 @@ Convention :
 
 Une branche → une Pull Request → relecture → merge dans `main`.
 
-## Branches en cours
+## Branches
+Les PR **#1 à #6 sont fusionnées dans `main`**. La branche en cours est `feature/finitions` (#7).
+
 | Branche | PR | Contenu |
 |---|---|---|
 | `feature/mcd` | #1 | MCD draw.io + MLD |
@@ -21,3 +23,4 @@ Une branche → une Pull Request → relecture → merge dans `main`.
 | `feature/boutique-inventaire` | #4 | Boutique (04), profil, inventaire et amis (05) (part de `feature/partie-ia`) |
 | `feature/multijoueur` | #5 | Salon (06), 1v1 en ligne avec Reverb, mode équipes 2v2 → 16v16 (part de `feature/boutique-inventaire`) |
 | `feature/chrono-deconnexion` | #6 | Chrono de tour, déconnexion et forfait, présence, brouillage contre un humain (part de `feature/multijoueur`) |
+| `feature/finitions` | #7 | Finitions : chrono de placement, partie abandonnée, mise en veille, révélations partagées, brouillage complet, salon privé, invitation d'amis, robustesse, CI, seeder de démo, README, préparation de l'oral (part de `main`) |

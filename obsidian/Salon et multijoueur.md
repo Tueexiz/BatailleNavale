@@ -13,14 +13,19 @@ Retour : [[00 - Accueil]] · [[Temps réel avec Reverb]] · [[Moteur de jeu et I
 
 ## Le salon (maquette 06), « à la Black Ops 2 »
 - `/salons` : créer un salon (mode **1v1** ou **NvN** de 2v2 à 16v16), rejoindre avec un **code** (6 caractères, sans 0/O/1/I), ou depuis la **liste des salons ouverts**.
-- Pas de salon « privé » : la table `salons` n'a pas de colonne pour ça (→ [[MCD]]). Tous les salons ouverts sont listés ; le code sert à inviter rapidement.
+- **Salon public ou privé** (case à cocher à la création, colonne `salons.est_prive` → [[MCD]]) : seuls les salons **publics** sont listés. Un salon privé se rejoint **par son code** ou **par invitation** ; la route « rejoindre depuis la liste » refuse un salon privé (403) à qui n'en est pas membre. Badge « 🔒 privé » dans le salon.
 - Page du salon : 2 colonnes **Équipe 1 / Équipe 2**, places libres en pointillés, bouton **Changer d'équipe**, bouton **Prêt**.
 - L'**hôte** (badge doré) peut **expulser** et **lancer** quand les 2 équipes sont complètes (donc équilibrées) et que tout le monde est prêt.
 - En équipe, l'hôte peut **« Compléter avec des IA et lancer »** : les places vides sont prises par des IA qui placent leur flotte tout de suite.
 - **Quitter** : si l'hôte part, le membre arrivé le plus tôt devient hôte ; s'il n'y a plus personne, le salon passe `ferme`.
 - Un joueur n'est que dans **un salon à la fois** (rejoindre un salon fait quitter l'ancien).
-- **Invitation par pseudo** : l'invité reçoit un encart « X t'invite » sur n'importe quelle page (bouton Rejoindre). Le système d'amis complet est fait sur une autre branche.
+- **Inviter un joueur** : section « Inviter un joueur » dans le salon.
+  - **Mes amis en ligne** : la liste vient du serveur (`SalonController::amisEnLigne`, amitiés acceptées + présence) et se met à jour à chaque heartbeat du salon ; bouton **Inviter** (puis « Invité ✓ »).
+  - **Par pseudo** : pour un joueur qui n'est pas un ami.
+  - L'invité reçoit un encart « X t'invite » sur **n'importe quelle page** (canal privé `App.Models.User.{id}`, événement `InvitationSalon`), avec un bouton Rejoindre.
 - Après la partie, le salon se **rouvre** (tout le monde « pas prêt ») → bouton « Retour au salon (revanche) » sur les écrans de fin.
+
+**Robustesse** : `Salon::ajouterMembre()` et le lancement se font dans une **transaction avec verrou** (`lockForUpdate`) : deux joueurs qui prennent la dernière place en même temps ne peuvent pas dépasser la taille du salon, et un double clic sur « Lancer » ne crée qu'une partie.
 
 Code : `app/Models/Salon.php` (règles du salon), `app/Http/Controllers/SalonController.php` (fin), `resources/js/multijoueur/salon.js`, `resources/views/salons/`.
 
@@ -102,7 +107,8 @@ Le moteur n'a pas changé : `participants[(numero_tour − 1) % nombre]`. Si c'e
 - **Abandon** : défaite pour **toute** l'équipe du joueur, victoire pour l'autre (on ne peut pas jouer à sa place).
 
 ## Tests (`tests/Feature/`)
-- `SalonTest` (15) : créer, rejoindre (code, liste), complet, quitter + transfert d'hôte, équipe, prêt, expulser, lancer refusé si pas prêts / incomplet / pas hôte, lancement → participants, IA, invitation.
+- `SalonTest` : créer, rejoindre (code, liste), complet, quitter + transfert d'hôte, équipe, prêt, expulser, lancer refusé si pas prêts / incomplet / pas hôte, lancement → participants, IA, invitation, **salon privé** (non listé, refusé depuis la liste, accessible par code), **amis en ligne**.
+- `RobustesseTest` : un intrus reçoit 403 sur toutes les routes d'une partie, quitter / expulser vérifiés, double lancement, dernière place prise une seule fois.
 - `PartieEnLigneTest` (8) : tirs bloqués avant le placement de tous, hors de son tour, `TirEffectue` sans navires non coulés, navire coulé révélé, état personnel, **canaux refusés aux non-participants**, abandon.
 - `PartieEquipeTest` (8) : taille de grille, ordre des tours, chevauchement entre coéquipiers, caisses, victoire, IA entre les humains, abandon.
 - Les diffusions sont vérifiées avec `Event::fake([...])` ; `phpunit.xml` utilise `BROADCAST_CONNECTION=null`.
