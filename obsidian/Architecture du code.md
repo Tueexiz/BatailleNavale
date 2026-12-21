@@ -54,8 +54,8 @@ resources/
 routes/web.php                              toutes les pages
 routes/channels.php                         qui peut écouter quel canal Reverb
 routes/console.php                          commande parties:verifier-chronos (planifiée chaque minute) : placements expirés, parties abandonnées, tours expirés
-tailwind.config.js                          charte graphique (couleurs abysse, coque, radar, or…)
-tests/Feature/                              tests automatiques (146), dont ChronoPlacementTest, PartieAbandonneeTest,
+tailwind.config.js                          charte graphique (couleurs blanc, bleu, vif, encre, braise)
+tests/Feature/                              tests automatiques (149), dont ChronoPlacementTest, PartieAbandonneeTest,
                                             MiseEnVeilleTest, RobustesseTest, DemoSeederTest
 docs/                                       MCD.md, MCD.drawio, captures/ (captures d'écran du README)
 ```
@@ -63,14 +63,13 @@ docs/                                       MCD.md, MCD.drawio, captures/ (captu
 ## Charte graphique
 | Nom | Couleur | Usage |
 |---|---|---|
-| abysse | `#07111f` | fond |
-| coque | `#0f2238` | panneaux |
-| acier | `#1d3a5c` | bordures |
-| radar | `#3ee0c5` | accent, boutons |
-| alerte | `#ff5a4e` | touché, ennemi |
-| or | `#f5c24c` | monnaie, caisses |
+| bleu | `#a9d3df` | fond des pages (bleu pastel) |
+| blanc | `#f3efe6` | panneaux, textes sur la mer (blanc cassé) |
+| vif | `#d81b74` | ce qui attire l'œil : jouer, à toi, touché (rose) |
+| encre | `#0b2f3d` | textes |
+| braise | `#9d0f50` | le rose foncé, lisible en petit texte |
 
-Polices : **Russo One** (titres), **Figtree** (texte).
+Polices : **Archivo** (texte), **Archivo Black** (grands titres et lettres 3D). Pas de barre de navigation.
 
 ## Gameplay codé
 - Courbe d'XP : `User::xpRequise()` → `100 × n^1,5` ; `User::gagnerXp()` gère les montées de plusieurs niveaux

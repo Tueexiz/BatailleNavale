@@ -15,6 +15,10 @@ class AccueilController extends Controller
         return view('accueil', [
             'joueur' => $joueur,
             'amis' => $joueur->amis(),
+            // Ma dernière partie non terminée : l'accueil propose de la reprendre
+            'partieEnCours' => $joueur->participations()
+                ->whereHas('partie', fn ($q) => $q->whereIn('statut', ['placement', 'en_cours']))
+                ->latest('id')->first()?->partie,
         ]);
     }
 }

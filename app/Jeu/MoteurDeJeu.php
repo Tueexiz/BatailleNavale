@@ -157,9 +157,13 @@ class MoteurDeJeu
                 $this->caissesDeLEquipe($participant->equipe),
             );
 
+            // Les bateaux achetés remplacent ceux du même type : [type_bateau_id => Bateau]
+            $bateaux = $participant->user?->bateaux()->get()->keyBy('type_bateau_id');
+
             foreach ($navires as $navire) {
-                $participant->navires()->create([
+                $cree = $participant->navires()->create([
                     'type_bateau_id' => $navire['type_bateau_id'],
+                    'bateau_id' => $bateaux?->get($navire['type_bateau_id'])?->id,
                     'x' => $navire['x'],
                     'y' => $navire['y'],
                     'orientation' => $navire['orientation'],
@@ -169,6 +173,10 @@ class MoteurDeJeu
                             ->where('type_bateau_equipe_id', $navire['type_bateau_id'])->value('id')
                         : null,
                 ]);
+                // Cuirassé et porte-avions de la boutique : l'arme commence déjà chargée, en partie ou en entier
+                if ($cree->bateau && $cree->exemplaireArme) {
+                    $cree->update(['compteur_recharge' => ceil($cree->rechargeTirs() * $cree->bateau->charge_depart / 100)]);
+                }
             }
 
             foreach ($caisses as $caisse) {
@@ -429,8 +437,9 @@ class MoteurDeJeu
         if ($this->participantActif()->id !== $tireur->id) {
             throw ValidationException::withMessages(['tir' => 'Ce n\'est pas ton tour.']);
         }
-        // Chrono : un tir qui arrive après l'échéance est refusé (petite marge pour le trajet réseau)
-        if ($this->partie->fin_tour_at && now()->greaterThan($this->partie->fin_tour_at->copy()->addSeconds(self::MARGE_CHRONO))) {
+        // Chrono : un tir qui arrive après l'échéance est refusé (petite marge pour le trajet réseau).
+        // Pas pour une IA : elle joue juste après un tour manqué, quand l'ancienne échéance est encore en place.
+        if (! $tireur->est_ia && $this->partie->fin_tour_at && now()->greaterThan($this->partie->fin_tour_at->copy()->addSeconds(self::MARGE_CHRONO))) {
             throw ValidationException::withMessages(['tir' => 'Temps écoulé : ton tour est passé.']);
         }
         if (! Placement::dansLaGrille($x, $y, $taille)) {
@@ -586,8 +595,18 @@ class MoteurDeJeu
 
         if ($tireur->user) {
             $tireur->user->increment('monnaie', $caisse->gain_monnaie);
-            $tireur->user->gagnerXp($caisse->gain_xp);
+            $this->donnerXp($tireur, $caisse->gain_xp);
         }
+    }
+
+    /** Donne l'XP au joueur, et note dans son butin les pièces des niveaux passés (penser à save() ensuite). */
+    private function donnerXp(Participant $participant, int $xp): void
+    {
+        $niveau = $participant->user->niveau;
+        $prime = User::primeDeNiveaux($niveau, $participant->user->gagnerXp($xp));
+
+        $participant->monnaie_gagnee += $prime;
+        $participant->definirEffet('prime_niveaux', $participant->effet('prime_niveaux') + $prime);
     }
 
     /* =====================================================================
@@ -597,18 +616,18 @@ class MoteurDeJeu
     /** Le premier navire (encore à flot) dont l'arme est chargée. */
     public function armePrete(Participant $participant): ?Navire
     {
-        return $participant->navires()->with('exemplaireArme.arme', 'typeBateau')
+        return $participant->navires()->with('exemplaireArme.arme', 'typeBateau', 'bateau')
             ->where('est_coule', false)->whereNotNull('exemplaire_arme_id')->orderBy('id')->get()
-            ->first(fn (Navire $n) => $n->compteur_recharge >= $n->exemplaireArme->arme->recharge_tirs);
+            ->first(fn (Navire $n) => $n->compteur_recharge >= $n->rechargeTirs());
     }
 
     /** Chaque tir normal fait avancer le compteur des armes des navires à flot. */
     private function rechargerArmes(Participant $participant): void
     {
-        $participant->navires()->with('exemplaireArme.arme')
+        $participant->navires()->with('exemplaireArme.arme', 'bateau')
             ->where('est_coule', false)->whereNotNull('exemplaire_arme_id')->get()
             ->each(function (Navire $n) {
-                if ($n->compteur_recharge < $n->exemplaireArme->arme->recharge_tirs) {
+                if ($n->compteur_recharge < $n->rechargeTirs()) {
                     $n->increment('compteur_recharge');
                 }
             });
@@ -794,7 +813,8 @@ class MoteurDeJeu
             $participant->increment('xp_gagne', $xp);
             $participant->increment('monnaie_gagnee', $bareme['monnaie']);
             $participant->user->increment('monnaie', $bareme['monnaie']);
-            $participant->user->gagnerXp($xp);
+            $this->donnerXp($participant, $xp);
+            $participant->save();
         }
     }
 

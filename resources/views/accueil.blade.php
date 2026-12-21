@@ -1,100 +1,47 @@
-{{-- Maquette 03 : Accueil / Menu principal --}}
+{{-- Maquette 03 : Accueil. Le titre est planté dans la mer, en 3D ; chaque mode de jeu fait surgir son mot --}}
 <x-app-layout>
     <x-slot name="titre">Accueil</x-slot>
+    <x-slot name="sansMenu">1</x-slot>
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid gap-6 lg:grid-cols-[1fr_320px]">
+    @php
+        $enLigne = $amis->where('presence', '!=', 'hors_ligne')->count();
+        $parDefaut = $partieEnCours ? 'reprise' : 'ia'; // ce que lance « Jouer » si on n'a rien choisi
+    @endphp
 
-        <div class="space-y-6">
-            {{-- Carte du joueur : niveau, XP, monnaie --}}
-            <section class="panneau p-6 flex flex-col sm:flex-row sm:items-center gap-6">
-                <div class="flex items-center justify-center w-20 h-20 rounded-full border-2 border-radar shrink-0">
-                    <div class="text-center leading-none">
-                        <div class="text-[10px] uppercase tracking-widest text-slate-400">Niv.</div>
-                        <div class="font-titre text-3xl text-radar">{{ $joueur->niveau }}</div>
-                    </div>
-                </div>
+    <div x-data="accueil" class="accueil" :class="depart && 'accueil-part'">
+        <div x-ref="scene" class="absolute inset-0" aria-hidden="true"></div>
+        <div class="voile-bas"></div>
+        <h1 class="sr-only">Bataille Navale</h1>
 
-                <div class="flex-1">
-                    <p class="text-slate-400 text-sm">Bienvenue à bord,</p>
-                    <h1 class="font-titre text-2xl">{{ $joueur->pseudo }}</h1>
+        <nav class="entree absolute top-5 left-5 lg:top-9 lg:left-11 flex gap-5 lg:gap-7" aria-label="Pages">
+            @foreach (['Boutique' => route('boutique'), 'Règles' => route('regles'), 'Profil' => route('profil')] as $nom => $url)
+                <a href="{{ $url }}" class="lien" @mouseenter="montrerPage('{{ mb_strtoupper($nom) }}')" @mouseleave="montrerPage(null)">{{ $nom }}</a>
+            @endforeach
+        </nav>
 
-                    <div class="mt-3">
-                        <div class="flex justify-between text-xs text-slate-400 mb-1">
-                            <span>Expérience</span>
-                            <span>{{ $joueur->xp }} / {{ $joueur->xpPourNiveauSuivant() }} XP</span>
-                        </div>
-                        <div class="h-2.5 rounded-full bg-abysse border border-acier overflow-hidden">
-                            <div class="h-full bg-gradient-to-r from-radar/60 to-radar" style="width: {{ $joueur->pourcentageXp() }}%"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="sm:text-right">
-                    <div class="text-xs uppercase tracking-widest text-slate-400">Trésor</div>
-                    <div class="font-titre text-2xl text-or flex sm:justify-end items-center gap-2">
-                        <x-icone-piece class="w-6 h-6" /> {{ number_format($joueur->monnaie, 0, ',', ' ') }}
-                    </div>
-                </div>
-            </section>
-
-            {{-- Boutons de jeu --}}
-            <section class="grid sm:grid-cols-2 gap-4">
-                {{-- Un formulaire POST, car cliquer CRÉE une partie en base --}}
-                <form method="POST" action="{{ route('parties.ia') }}">
-                    @csrf
-                    <button class="panneau group p-6 hover:border-radar transition w-full h-full text-left">
-                        <div class="titre-section">1v1</div>
-                        <div class="font-titre text-2xl mt-1 group-hover:text-radar">Contre l'IA</div>
-                        <p class="text-sm text-slate-400 mt-2">Entraîne-toi contre l'ordinateur.</p>
-                    </button>
-                </form>
-
-                {{-- En ligne : on passe par un salon (maquette 06) --}}
-                <a href="{{ route('salons.index') }}" class="panneau group p-6 hover:border-radar transition">
-                    <div class="titre-section">1v1</div>
-                    <div class="font-titre text-2xl mt-1 group-hover:text-radar">Joueur en ligne</div>
-                    <p class="text-sm text-slate-400 mt-2">Affronte un autre joueur en temps réel.</p>
-                </a>
-
-                <a href="{{ route('salons.index') }}" class="panneau group p-6 hover:border-radar transition">
-                    <div class="titre-section">2v2 → 16v16</div>
-                    <div class="font-titre text-2xl mt-1 group-hover:text-radar">Multijoueur</div>
-                    <p class="text-sm text-slate-400 mt-2">Crée un salon et joue en équipe.</p>
-                </a>
-
-                <a href="{{ route('regles') }}" class="panneau group p-6 hover:border-radar transition">
-                    <div class="titre-section">Manuel</div>
-                    <div class="font-titre text-2xl mt-1 group-hover:text-radar">Règles du jeu</div>
-                    <p class="text-sm text-slate-400 mt-2">Flotte, caisses, armes spéciales et séries.</p>
-                </a>
-            </section>
-
-            <section class="grid sm:grid-cols-2 gap-4">
-                <a href="{{ route('boutique') }}" class="panneau p-5 flex items-center justify-between hover:border-radar transition">
-                    <span class="font-titre">Boutique · Armurerie</span>
-                    <span class="text-radar">→</span>
-                </a>
-                <a href="{{ route('profil') }}" class="panneau p-5 flex items-center justify-between hover:border-radar transition">
-                    <span class="font-titre">Profil · Inventaire</span>
-                    <span class="text-radar">→</span>
-                </a>
-            </section>
+        <div class="entree absolute top-14 left-5 lg:top-9 lg:left-auto lg:right-11 flex flex-wrap gap-x-5 lg:gap-x-7" style="--i: 1">
+            <a href="{{ route('profil', ['onglet' => 'amis']) }}" class="lien">{{ $enLigne }} {{ $enLigne > 1 ? 'amis' : 'ami' }} en ligne</a>
+            <span>{{ $joueur->pseudo }}, niveau {{ $joueur->niveau }}</span>
+            <span>{{ number_format($joueur->monnaie, 0, ',', ' ') }} pièces</span>
         </div>
 
-        {{-- Accès rapide à la liste d'amis --}}
-        <aside class="panneau p-5 h-fit">
-            <h2 class="titre-section mb-4">Amis ({{ $amis->count() }})</h2>
+        {{-- x-bind="choix(...)" : survol, clavier et clic, voir resources/js/interface/fondMer.js --}}
+        <div class="modes absolute left-5 bottom-8 lg:left-11 lg:bottom-9" :class="mode && 'modes-choisi'">
+            @if ($partieEnCours)
+                <a href="{{ route('parties.show', $partieEnCours) }}" class="entree" data-mode="reprise" x-bind="choix('reprise')">Reprendre ta partie</a>
+            @endif
+            {{-- Un formulaire POST, car cliquer CRÉE une partie en base --}}
+            <form method="POST" action="{{ route('parties.ia') }}">
+                @csrf
+                <button class="entree" style="--i: 1" data-mode="ia" x-bind="choix('ia')">Contre l'IA</button>
+            </form>
+            <a href="{{ route('salons.index', ['equipe' => 1]) }}" class="entree" style="--i: 2" data-mode="duel" x-bind="choix('duel')">Duel en ligne</a>
+            <a href="{{ route('salons.index', ['equipe' => 2]) }}" class="entree" style="--i: 3" data-mode="equipe" x-bind="choix('equipe')">En équipe</a>
+        </div>
 
-            @forelse ($amis as $ami)
-                <div class="flex items-center justify-between py-2 border-b border-acier/50 last:border-0">
-                    <span>{{ $ami->pseudo }}</span>
-                    <span class="text-xs {{ $ami->presence === 'hors_ligne' ? 'text-slate-500' : 'text-radar' }}">
-                        {{ str_replace('_', ' ', $ami->presence) }}
-                    </span>
-                </div>
-            @empty
-                <p class="text-sm text-slate-400">Aucun ami pour l'instant. Ajoute-en depuis ton profil.</p>
-            @endforelse
-        </aside>
+        <div class="absolute right-5 bottom-8 lg:right-11 lg:bottom-9 flex items-end gap-8">
+            <p class="entree hidden lg:block max-w-[22ch] text-right text-lg text-balance" style="--i: 4" x-text="description">Choisis ta bataille</p>
+            <button type="button" class="jouer entree" style="--i: 5" @click="lancer(mode ?? '{{ $parDefaut }}')">Jouer</button>
+        </div>
     </div>
 </x-app-layout>

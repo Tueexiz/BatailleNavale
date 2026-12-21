@@ -83,6 +83,12 @@ class User extends Authenticatable
         return $this->hasMany(ExemplaireArme::class);
     }
 
+    /** ACQUERIR : les bateaux achetés. Ils remplacent d'office le navire du même type. */
+    public function bateaux(): BelongsToMany
+    {
+        return $this->belongsToMany(Bateau::class)->withTimestamps();
+    }
+
     /** ETRE_AMI côté "demandeur" : les joueurs à qui j'ai envoyé une demande. */
     public function demandesEnvoyees(): BelongsToMany
     {
@@ -129,7 +135,17 @@ class User extends Authenticatable
     }
 
     /**
+     * Pièces offertes pour les niveaux passés : 50 × chaque nouveau niveau.
+     * Ex. du niveau 1 au niveau 3 : 50 × 2 + 50 × 3 = 250.
+     */
+    public static function primeDeNiveaux(int $niveauDepart, int $niveauxGagnes): int
+    {
+        return $niveauxGagnes > 0 ? 50 * array_sum(range($niveauDepart + 1, $niveauDepart + $niveauxGagnes)) : 0;
+    }
+
+    /**
      * Ajoute de l'XP et fait monter de niveau autant de fois que nécessaire.
+     * Chaque niveau passé rapporte des pièces (primeDeNiveaux).
      * Retourne le nombre de niveaux gagnés.
      */
     public function gagnerXp(int $quantite): int
@@ -144,6 +160,9 @@ class User extends Authenticatable
         }
 
         $this->save();
+        if ($niveauxGagnes > 0) {
+            $this->increment('monnaie', self::primeDeNiveaux($this->niveau - $niveauxGagnes, $niveauxGagnes));
+        }
 
         return $niveauxGagnes;
     }

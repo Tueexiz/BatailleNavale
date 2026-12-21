@@ -1,4 +1,5 @@
-<div class="rounded-lg border border-acier p-3 text-center">
-    <div class="font-titre text-2xl {{ $couleur ?? '' }}">{{ $valeur }}</div>
-    <div class="text-xs text-slate-400">{{ $label }}</div>
+{{-- Un chiffre et ce qu'il compte. data-compteur : le nombre défile depuis 0 (resources/js/interface/animations.js) --}}
+<div>
+    <div class="font-titre text-3xl tabular-nums {{ $couleur ?? '' }}" data-compteur>{{ $valeur }}</div>
+    <div class="text-sm text-encre/80">{{ $label }}</div>
 </div>

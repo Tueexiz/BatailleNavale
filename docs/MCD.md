@@ -85,3 +85,10 @@ Règles de passage :
 - **caisses** (<u>id</u>, #participant_id, #recupere_par_id NULL, equipe_cible, x, y, gain_monnaie, gain_xp)
 - **tirs** (<u>id</u>, #participant_id, #navire_touche_id NULL, #arme_id NULL, equipe_cible, x, y, resultat, type_tir, numero_tour, created_at)
 - **series_declenchees** (<u>id</u>, #participant_id, #serie_id, numero_tour) — *n,n avec un id technique, car la même série peut être déclenchée plusieurs fois*
+
+## Les bateaux de la boutique (2026-12-20)
+- Entité **BATEAU** (`bateaux`) : `nom`, `niveau_requis`, `prix`, `bonus_recharge` (tirs en moins), `charge_depart` (%). Elle est liée à TYPE_BATEAU : le navire qu'elle remplace.
+- **ACQUERIR** (JOUEUR 0,n ↔ BATEAU 0,n) : table de liaison `bateau_user`, clé primaire `(user_id, bateau_id)`, donc un seul achat possible.
+- NAVIRE a `bateau_id`, nullable : le bateau engagé, noté au placement. Un achat en pleine partie ne change pas la partie.
+
+Migration : `2026_12_20_000001_ajouter_bateaux.php`. Le diagramme `docs/MCD.drawio` n'a pas encore cette entité.

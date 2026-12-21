@@ -2,22 +2,336 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer components {
-    /* Panneau "métal" utilisé partout dans l'interface */
-    .panneau {
-        @apply bg-coque/80 border border-acier rounded-xl shadow-lg shadow-black/40 backdrop-blur;
+@layer base {
+    html {
+        @apply bg-bleu text-encre;
+        font-variant-numeric: tabular-nums; /* chiffres de même largeur : ils ne sautent pas quand ils changent */
     }
-    .titre-section {
-        @apply font-titre text-sm uppercase tracking-[0.2em] text-radar;
+    /* Finitions : sélection, curseur de texte, contour du clavier, barres de défilement */
+    ::selection {
+        @apply bg-vif text-white;
+    }
+    body {
+        @apply caret-vif;
+    }
+    :focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 4px;
+    }
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: rgb(11 47 61 / 0.35) transparent;
     }
 }
 
-body {
-    background:
-        radial-gradient(ellipse at top, rgba(62, 224, 197, 0.08), transparent 60%),
-        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 40px),
-        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 40px),
-        #07111f;
+@layer components {
+    /* Panneaux : blanc cassé, posés sur le bleu ou sur la mer */
+    .panneau {
+        @apply bg-blanc text-encre rounded-2xl;
+    }
+    .hud {
+        @apply bg-blanc/95 text-encre rounded-2xl px-4 py-3;
+    }
+    .font-titre {
+        @apply font-semibold;
+        letter-spacing: -0.02em;
+    }
+    .titre-section {
+        @apply font-titre text-xl;
+    }
+    .hud-titre {
+        @apply font-titre text-base;
+    }
+    .titre-page {
+        @apply font-affiche uppercase text-balance;
+        font-size: clamp(2.75rem, 8.5vw, 8rem);
+        line-height: 0.92;
+        letter-spacing: -0.035em;
+        overflow-wrap: anywhere;
+    }
+    /* Écran de bataille : une colonne de panneaux de chaque côté de la mer */
+    .colonne {
+        @apply p-3 space-y-3 xl:absolute xl:top-14 xl:bottom-3 xl:w-[270px] xl:p-0 xl:flex xl:flex-col xl:gap-3 xl:space-y-0 xl:overflow-y-auto;
+    }
+    .onglet {
+        @apply px-4 py-1.5 rounded-full text-sm text-encre/80 hover:text-encre transition-colors;
+    }
+    .onglet-actif {
+        @apply bg-encre text-blanc font-semibold hover:text-blanc;
+    }
+    .bouton-vif {
+        @apply px-6 py-2.5 rounded-full bg-vif text-white font-semibold hover:bg-[#c9156a] active:scale-[0.98] transition;
+    }
+    .bouton-discret {
+        @apply px-6 py-2.5 rounded-full border border-encre/30 bg-blanc text-encre font-semibold hover:border-encre transition-colors;
+    }
+    /* Liste déroulante aux couleurs du site. base-select (Chrome, Edge) permet de styler aussi la liste
+       ouverte ; les autres navigateurs gardent leur liste habituelle, qui marche pareil. */
+    .liste {
+        @apply rounded-full border-encre/40 bg-white/60 text-encre font-medium ps-4 pe-10 cursor-pointer transition-colors hover:border-encre focus:border-encre focus:ring-encre;
+    }
+    @supports (appearance: base-select) {
+        .liste,
+        .liste::picker(select) {
+            appearance: base-select;
+        }
+        .liste {
+            @apply inline-flex items-center justify-between gap-3 pe-4;
+            background-image: none;
+        }
+        .liste::picker-icon {
+            content: '';
+            @apply block shrink-0 w-2 h-2 border-solid border-0 border-r-2 border-b-2 border-encre;
+            rotate: 45deg;
+            translate: 0 -2px;
+            transition: rotate 0.25s;
+        }
+        .liste:open::picker-icon {
+            rotate: 225deg;
+            translate: 0 2px;
+        }
+        .liste::picker(select) {
+            @apply bg-blanc text-encre border border-encre/20 rounded-2xl p-1.5 my-2 max-h-72;
+            box-shadow: 0 12px 32px rgb(8 52 70 / 0.22);
+            opacity: 0;
+            translate: 0 -6px;
+            transition: opacity 0.2s, translate 0.2s, display 0.2s allow-discrete, overlay 0.2s allow-discrete;
+        }
+        .liste:open::picker(select) {
+            opacity: 1;
+            translate: 0 0;
+        }
+        @starting-style {
+            .liste:open::picker(select) {
+                opacity: 0;
+                translate: 0 -6px;
+            }
+        }
+        .liste option {
+            @apply rounded-xl px-3 py-2;
+        }
+        .liste option:hover,
+        .liste option:focus-visible {
+            @apply bg-bleu outline-none;
+        }
+        .liste option:checked {
+            @apply bg-encre text-blanc font-semibold;
+        }
+        .liste option::checkmark {
+            display: none;
+        }
+    }
+    /* Lien souligné d'un trait qui se dessine */
+    .lien {
+        @apply relative font-medium;
+    }
+    .lien::after {
+        content: '';
+        @apply absolute inset-x-0 -bottom-1 h-[1.5px] bg-current;
+        scale: 0 1;
+        transform-origin: right;
+        transition: scale 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .lien:hover::after,
+    .lien:focus-visible::after {
+        scale: 1 1;
+        transform-origin: left;
+    }
+    .jauge {
+        @apply block h-2 rounded-full bg-encre/10 overflow-hidden;
+    }
+    .jauge > * {
+        @apply block h-full rounded-full bg-vif;
+    }
+    .annonce {
+        @apply text-blanc font-affiche uppercase text-5xl sm:text-7xl;
+        letter-spacing: -0.03em;
+        text-shadow: 0 2px 24px rgb(4 40 54 / 0.7), 0 1px 3px rgb(4 40 54 / 0.8);
+    }
+    /* Touché, coulé : le message passe sur un bandeau rose */
+    .annonce-forte {
+        @apply bg-vif text-white rounded-3xl px-8 py-3;
+        text-shadow: none;
+    }
+    /* Ombre en bas de la mer : le texte clair posé dessus reste lisible */
+    .voile-bas {
+        @apply absolute inset-x-0 bottom-0 top-1/2 pointer-events-none;
+        background: linear-gradient(to top, rgb(8 52 70 / 0.78), rgb(8 52 70 / 0.45) 50%, transparent);
+    }
+
+    /* ---------------- Accueil ---------------- */
+    .accueil {
+        @apply relative h-dvh min-h-[540px] overflow-hidden;
+    }
+    .accueil > :not([x-ref='scene'], .voile-bas) {
+        transition: opacity 0.4s;
+    }
+    .accueil-part > :not([x-ref='scene'], .voile-bas) {
+        opacity: 0;
+    }
+    .modes {
+        @apply flex flex-col items-start gap-0.5 text-blanc font-semibold;
+        font-size: clamp(1.9rem, 3.3vw, 3.4rem);
+        line-height: 1.12;
+        letter-spacing: -0.03em;
+    }
+    .modes a,
+    .modes button {
+        @apply relative block text-left;
+        transition: opacity 0.4s, translate 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .modes .actif {
+        translate: 20px 0;
+    }
+    .modes-choisi :is(a, button):not(.actif) {
+        opacity: 0.65;
+    }
+    /* Le point vif devant le mode choisi */
+    .modes :is(a, button)::before {
+        content: '';
+        @apply absolute -left-5 top-[0.46em] w-2.5 h-2.5 rounded-full bg-vif;
+        scale: 0;
+        transition: scale 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .modes .actif::before {
+        scale: 1;
+    }
+    .accueil p {
+        @apply text-blanc;
+    }
+    .jouer {
+        @apply shrink-0 rounded-full bg-vif text-white font-semibold w-24 h-24 text-xl lg:w-[148px] lg:h-[148px] lg:text-[26px];
+        letter-spacing: -0.02em;
+        outline-color: theme('colors.blanc');
+        transition: scale 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .jouer:hover {
+        scale: 1.08;
+    }
+    .jouer:active {
+        scale: 0.97;
+    }
+}
+
+@layer components {
+    /* ---------------- Boutique et règles : menu à gauche, texte à droite, sur la mer ---------------- */
+    .vitrine {
+        @apply relative h-dvh min-h-[560px] overflow-hidden text-blanc;
+    }
+    .vitrine .voile-bas {
+        @apply top-[34%] lg:top-[38%];
+        background: linear-gradient(to top, rgb(8 52 70 / 0.92), rgb(8 52 70 / 0.72) 60%, transparent);
+    }
+    .vitrine-bas {
+        @apply absolute inset-x-0 bottom-0 flex flex-col gap-4 px-5 pb-6 h-[58%] lg:h-auto lg:flex-row lg:items-end lg:justify-between lg:gap-12 lg:px-11 lg:pb-9;
+    }
+    .vitrine-menu {
+        @apply flex gap-5 overflow-x-auto shrink-0 -mx-5 px-5 py-1 font-semibold whitespace-nowrap lg:items-end lg:gap-12 lg:m-0 lg:p-0 lg:overflow-visible;
+        scrollbar-width: none;
+        font-size: clamp(1.1rem, 1.9vw, 1.9rem);
+        line-height: 1.3;
+        letter-spacing: -0.025em;
+    }
+    .vitrine-colonne {
+        @apply flex items-baseline gap-5 lg:flex-col lg:items-start lg:gap-0.5;
+    }
+    .vitrine-colonne h2 {
+        @apply text-base font-normal tracking-normal text-blanc/80 lg:mb-1;
+    }
+    .vitrine-menu button {
+        @apply relative opacity-70 hover:opacity-100;
+        transition: opacity 0.3s, translate 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .vitrine-menu .actif {
+        @apply opacity-100 underline decoration-vif decoration-[3px] underline-offset-[6px] lg:no-underline lg:translate-x-5;
+    }
+    .vitrine-menu button::before {
+        content: '';
+        @apply hidden lg:block absolute -left-5 top-[0.5em] w-2.5 h-2.5 rounded-full bg-vif;
+        scale: 0;
+        transition: scale 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .vitrine-menu .actif::before {
+        scale: 1;
+    }
+    .vitrine-menu .note {
+        @apply ms-2.5 text-sm font-medium tracking-normal;
+    }
+    .vitrine-textes {
+        @apply flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4  lg:text-[17px] lg:flex-none lg:pb-1 lg:w-[min(44vw,600px)] lg:max-h-[62dvh];
+        scrollbar-color: rgb(243 239 230 / 0.5) transparent;
+    }
+    .vitrine-phrase {
+        @apply font-semibold text-balance;
+        font-size: clamp(1.35rem, 2vw, 2rem);
+        line-height: 1.18;
+        letter-spacing: -0.025em;
+    }
+    .vitrine-textes .lien::after {
+        scale: 1 1;
+    }
+    .vitrine-textes ul {
+        @apply space-y-2;
+    }
+    .vitrine-infos {
+        @apply flex flex-wrap gap-x-9 gap-y-2;
+    }
+    .vitrine-infos dt {
+        @apply text-sm text-blanc/80;
+    }
+    .vitrine-infos dd {
+        @apply font-semibold text-lg;
+    }
+    .vitrine-series {
+        @apply space-y-2.5;
+    }
+    .vitrine-series dt {
+        @apply font-semibold text-xl;
+    }
+    .vitrine-series dt span {
+        @apply ms-2;
+    }
+    /* Pages à panneaux (profil, salons, compte) : le titre est en 3D dans la mer, les panneaux glissent dessous */
+    .sous-titre-en-mer {
+        padding-top: clamp(13rem, 46vh, 30rem);
+    }
+}
+
+/* Entrée d'un bloc : il monte en douceur. --i = son rang (0, 1, 2…) */
+@keyframes entree {
+    from {
+        opacity: 0;
+        transform: translateY(22px);
+    }
+}
+.entree {
+    animation: entree 0.8s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i, 0) * 80ms) backwards;
+}
+
+/* Fondu entre deux pages (navigateurs récents) */
+@view-transition {
+    navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .entree {
+        animation: none;
+    }
+    .lien::after,
+    .jouer,
+    .modes :is(a, button),
+    .modes :is(a, button)::before {
+        transition: none;
+    }
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
 }
 
 /* Évite que les blocs Alpine (x-show + x-cloak) clignotent avant le chargement du JS */

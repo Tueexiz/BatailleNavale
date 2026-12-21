@@ -9,8 +9,10 @@ use App\Events\SalonMisAJour;
 use App\Events\TirEffectue;
 use App\Events\TourPasse;
 use App\Jeu\MoteurDeJeu;
+use App\Jeu\Placement;
 use App\Models\Partie;
 use App\Models\Salon;
+use App\Models\TypeBateau;
 use App\Models\User;
 use Database\Seeders\CatalogueSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -92,6 +94,29 @@ class ChronoDeconnexionTest extends TestCase
         $this->assertSame(1, $partie->fresh()->numero_tour);
         $this->assertSame(0, $this->participantDe($partie, $this->amiral)->tours_manques);
         Event::assertNotDispatched(TourPasse::class);
+    }
+
+    /** Les IA jouent juste après le tour manqué : l'échéance dépassée ne doit pas les bloquer. */
+    public function test_temps_ecoule_tres_en_retard_laisse_jouer_les_ia(): void
+    {
+        $salon = Salon::creerPar($this->amiral, 2);
+        $salon->membres()->syncWithoutDetaching([$this->amiral->id => ['equipe' => 1, 'est_pret' => true]]);
+        $partie = MoteurDeJeu::creerPartieDepuisSalon($salon);
+        // L'IA alliée s'est placée au hasard : l'Amiral se place sur les cases qu'elle a laissées libres
+        $moteur = new MoteurDeJeu($partie->fresh());
+        $moi = $this->participantDe($partie, $this->amiral);
+        $moteur->validerPlacement(
+            $moi,
+            Placement::flotteAleatoire(TypeBateau::orderBy('id')->get(), $partie->taille_grille, $moteur->casesDesNaviresDeLEquipe($moi->equipe)),
+            Placement::caissesAleatoires($partie->taille_grille, $moteur->caissesDeLEquipe($moi->equipe)),
+        );
+
+        $this->travel(5)->minutes(); // page restée en veille : bien plus que la marge du chrono
+        $this->actingAs($this->amiral)->postJson("/parties/{$partie->id}/temps-ecoule")->assertOk()
+            ->assertJsonPath('evenements.0.type', 'tour_passe');
+
+        $this->assertSame('Amiral', $this->joueurActif($partie)->pseudo); // les 3 IA ont joué
+        $this->assertEquals(now()->addSeconds(30), $partie->fresh()->fin_tour_at);
     }
 
     public function test_temps_ecoule_passe_le_tour_et_compte_un_tour_manque(): void
@@ -248,8 +273,8 @@ class ChronoDeconnexionTest extends TestCase
         $this->assertSame('terminee', $partie->statut);
         $this->assertSame(1, $partie->equipe_gagnante);
         $this->assertNull($partie->fin_tour_at);
-        // Récompenses normales de victoire
-        $this->assertSame($monnaieAvant + MoteurDeJeu::VICTOIRE['monnaie'], $this->amiral->fresh()->monnaie);
+        // Récompenses normales de victoire, plus la prime du niveau 2 (100 pièces)
+        $this->assertSame($monnaieAvant + MoteurDeJeu::VICTOIRE['monnaie'] + User::primeDeNiveaux(1, 1), $this->amiral->fresh()->monnaie);
         Event::assertDispatched(PartieTerminee::class, fn ($e) => $e->broadcastWith()['raison'] === 'forfait');
 
         $this->get("/parties/{$partie->id}/fin")->assertOk()->assertSee('Victoire par forfait');
@@ -427,12 +452,12 @@ class ChronoDeconnexionTest extends TestCase
         $bonus = collect($reponse->json('evenements'))->firstWhere('type', 'tir_bonus');
         $this->assertNull($bonus['restants']);
 
-        // La barre du haut cache aussi le trésor et le niveau
+        // Le haut de la page cache aussi le trésor et le niveau
         $this->actingAs($this->moussaillon)->get("/parties/{$partie->id}")->assertOk()
-            ->assertSee('<span class="font-titre text-base text-radar">?</span>', false);
+            ->assertSee('niveau ?');
         // Sans brouillage, l'Amiral voit les siens
         $this->actingAs($this->amiral)->get("/parties/{$partie->id}")->assertOk()
-            ->assertDontSee('<span class="font-titre text-base text-radar">?</span>', false);
+            ->assertDontSee('niveau ?');
     }
 
     public function test_les_cases_revelees_pendant_le_brouillage_sont_cachees_jusqu_a_la_fin(): void

@@ -2,8 +2,8 @@
 @auth
     <div x-data="invitations({{ auth()->id() }}, '{{ route('presence') }}', {{ config('jeu.deconnexion.intervalle_presence') }})" class="fixed bottom-4 right-4 z-50 space-y-3 w-80">
         <template x-for="invitation in liste" :key="invitation.id">
-            <div class="panneau p-4 border-radar">
-                <p class="text-sm"><span class="text-radar" x-text="invitation.de"></span> t'invite dans son salon
+            <div class="panneau border p-4 border-encre">
+                <p class="text-sm"><span class="text-encre" x-text="invitation.de"></span> t'invite dans son salon
                     <span class="font-titre" x-text="invitation.mode"></span>.</p>
                 <div class="mt-3 flex gap-2">
                     <form method="POST" action="{{ route('salons.rejoindre.code') }}" class="flex-1">

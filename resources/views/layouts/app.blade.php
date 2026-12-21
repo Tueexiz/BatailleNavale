@@ -8,18 +8,21 @@
         <title>{{ isset($titre) ? $titre.' · ' : '' }}{{ config('app.name', 'Bataille Navale') }}</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600|russo-one:400&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=archivo:400,500,600,700|archivo-black:400&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         {{-- Permet à une page d'ajouter son propre script (ex. la scène 3D) --}}
         @stack('scripts')
     </head>
-    <body class="font-sans antialiased text-slate-100">
+    <body class="font-sans antialiased text-encre">
         <div class="min-h-screen">
-            @include('layouts.navigation')
+            {{-- sansMenu : l'accueil a ses propres liens --}}
+            @unless (isset($sansMenu))
+                @include('layouts.navigation', ['surMer' => isset($surMer), 'surScene' => isset($surScene)])
+            @endunless
 
             @isset($header)
-                <header class="border-b border-acier/60">
+                <header class="border-b border-encre/20">
                     <div class="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8">
                         {{ $header }}
                     </div>

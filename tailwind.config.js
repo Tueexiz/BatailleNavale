@@ -13,17 +13,17 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Figtree', ...defaultTheme.fontFamily.sans],
-                titre: ['"Russo One"', ...defaultTheme.fontFamily.sans],
+                sans: ['Archivo', ...defaultTheme.fontFamily.sans],
+                titre: ['Archivo', ...defaultTheme.fontFamily.sans],
+                affiche: ['"Archivo Black"', 'Archivo', ...defaultTheme.fontFamily.sans],
             },
-            // Charte graphique du projet
+            // Charte graphique : 3 couleurs (blanc cassé, bleu pastel, rose vif) et une encre pour le texte
             colors: {
-                abysse: '#07111f', // fond de page
-                coque: '#0f2238', // panneaux
-                acier: '#1d3a5c', // bordures
-                radar: '#3ee0c5', // couleur d'accent (boutons, liens)
-                alerte: '#ff5a4e', // touché / danger
-                or: '#f5c24c', // monnaie
+                blanc: '#f3efe6', // panneaux, textes sur la mer
+                bleu: '#a9d3df', // fond des pages
+                vif: '#d81b74', // ce qui doit taper dans l'œil : jouer, touché
+                encre: '#0b2f3d', // textes
+                braise: '#9d0f50', // le vif, foncé : lisible en petit texte sur fond clair
             },
         },
     },

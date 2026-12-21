@@ -112,3 +112,47 @@ Les PR #1 à #6 sont fusionnées dans `main`. Objectif du jour : terminer toutes
 - Le fichier PowerShell est en UTF-8 **avec BOM**, sinon Windows PowerShell 5.1 lit mal les accents. Le `.env` est écrit **sans BOM**, sinon Laravel lit mal la première ligne.
 - `$ErrorActionPreference = 'Continue'` : avec `Stop`, PowerShell 5.1 considère comme des erreurs les messages que git et composer écrivent sur la sortie d'erreur.
 - Vérifié : syntaxe validée avec PowerShell 7, étapes 1 à 6 exécutées pour de vrai, puis connexion et Reverb testés dans Chromium. Non testé sur un vrai Windows.
+
+### Refonte 3D, première partie (2026-12-19)
+- 5 navires et une caisse modélisés dans Blender (`scripts/blender/`), mer, obus, explosions, naufrages → [[Three.js expliqué]]
+- Nouvel écran de bataille plein écran : la caméra suit l'action, panneaux « Ta flotte » et « Flotte ennemie », aide intégrée, touche V pour changer de grille
+- Correctif : en équipe, un tour manqué depuis plus de 2 s bloquait la partie quand une IA jouait ensuite → [[Chrono et déconnexion]]
+- 148 tests OK. Partie contre l'IA jouée jusqu'à la victoire, 16v16 et mobile vérifiés. Partie en ligne à deux non rejouée avec la nouvelle scène.
+
+### Refonte 3D, page de placement (2026-12-19)
+- Plein écran : glisser-déposer ou clic, zone verte ou rouge, clic pour tourner, deux étapes (flotte, caisses), un bouton qui annonce la suite → [[Three.js expliqué]]
+- Piège Alpine : une méthode `navire()` était cachée par la boucle `x-for="navire in navires"` (« this.navire is not a function »). Renommée `parId()`.
+- Testé : contre l'IA jusqu'au lancement de la bataille, équipe 15×15 (navires alliés en bleu), mobile. 148 tests OK. Placement en ligne entre deux vrais joueurs non testé.
+- Reste : accueil et autres pages
+
+### Refonte 3D, accueil et autres pages (2026-12-19)
+- Accueil plein écran : flotte en mer au couchant, un bouton « Jouer », puis le choix (IA, duel, équipe) ; la caméra change de navire. Lien « Reprendre ta partie » s'il en reste une → [[Three.js expliqué]]
+- Victoire et défaite avec la scène 3D, chiffres qui défilent (GSAP) ; même style pour connexion, règles (sommaire), boutique, salons, profil, paramètres
+- Textes de Breeze et erreurs de formulaire en français : `lang/fr.json`
+- Test instable corrigé : en équipe, l'IA alliée se plaçait parfois sur la flotte fixe du test. Le joueur se place maintenant sur les cases libres (48 passages sans échec).
+- 149 tests OK. Vérifié sur ordinateur, en 375 px de large et avec les animations réduites. Non testé : vrai téléphone, partie en ligne entre deux vrais joueurs.
+- Reste : préparer l'oral avec les nouveautés
+
+### Nouveau style : le titre en mer (2026-12-20)
+- 3 couleurs (bleu pastel, blanc cassé, rose vif), plus de barre de navigation → [[Architecture du code]]
+- Accueil : mot géant en 3D planté dans la mer, il change selon le mode choisi. Même décor pour la connexion, la victoire et la défaite.
+- Placement et bataille : vraie mer avec des vagues, navires qui flottent, grille à la surface de l'eau. Les règles et les commandes n'ont pas changé → [[Three.js expliqué]]
+- « Se déconnecter » est maintenant dans le profil.
+- Test instable corrigé : l'IA pouvait ramasser une de ses propres caisses en tirant au hasard (`PartieIATest`).
+- 149 tests OK. Vérifié : placement et tirs contre l'IA jusqu'à la victoire, 2v2 et 16v16 affichés, 375 px, clavier, animations réduites. Partie en ligne à deux (deux navigateurs séparés) : salon, prêt, placement et 4 tours joués. Non testé : vrai téléphone.
+- Listes déroulantes au style du site, en CSS seul (`appearance: base-select`). Un navigateur qui ne connaît pas garde sa liste habituelle.
+- Pour tester à deux sur un PC : deux navigateurs, ou une fenêtre privée. Deux onglets partagent la même session, donc le même joueur.
+
+### Toutes les pages en mer, caméra plus fluide (2026-12-20)
+- Boutique et règles : un menu de chapitres, le mot du chapitre surgit de l'eau et la caméra s'approche d'un navire → [[Three.js expliqué]]
+- Profil, salons et compte : titre en 3D dans la mer, les panneaux glissent par-dessus.
+- La boutique commence par « À quoi ça sert ? » : on gagne tout en jouant, jamais avec de l'argent réel.
+- Saccade de la caméra en remontant : deux causes corrigées (inertie collée à la limite, navires envoyés trop tard à la carte graphique).
+- 149 tests OK, achat réel vérifié dans le navigateur, 375 px, petit écran, animations réduites. Non testé : vrai téléphone.
+- Reste : économie (bateaux plus puissants), règles et prix à valider avant de coder
+
+### Économie : bateaux et pièces par niveau (2026-12-20)
+- Cinq bateaux dans la boutique, pièces offertes à chaque niveau → [[Boutique, inventaire et amis]] et [[MCD]]
+- Nouveau test `BateauTest` (8 tests). Deux anciens tests comptent maintenant la prime de niveau.
+- 157 tests OK. Vérifié dans le navigateur : achats, inventaire, arme du porte-avions prête au premier tour, 375 px.
+- Reste : ajouter BATEAU au diagramme `docs/MCD.drawio`, régler les prix en jouant

@@ -1,0 +1,96 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>La fenêtre · Bataille Navale</title>
+<link rel="stylesheet" href="https://fonts.bunny.net/css?family=host-grotesk:400,500,600&display=swap">
+<style>
+:root{--blanc:#f6f2ea;--bleu:#b5d9e4;--vif:#ff4b2e;--encre:#0d2a38}
+*{box-sizing:border-box;margin:0}html{background:var(--bleu)}
+body{height:100dvh;overflow:hidden;font:500 17px/1.35 "Host Grotesk",sans-serif;color:var(--encre);font-variant-numeric:tabular-nums;touch-action:none}
+::selection{background:var(--vif)}
+button,a{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:none;cursor:pointer}
+:focus-visible{outline:2px solid currentColor;outline-offset:6px;border-radius:2px}
+#mer{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.mot{position:fixed;left:0;right:0;top:5vh;height:38vh;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;white-space:nowrap;font-weight:600;letter-spacing:-.065em;line-height:.8}
+.mot span{display:inline-block;padding-bottom:.05em}
+.bas{position:fixed;left:40px;right:40px;bottom:32px;display:grid;grid-template-columns:1fr auto 1fr;align-items:end}
+.texte{text-wrap:balance;max-width:21ch;font-size:20px;min-height:2.7em}
+.modes{display:flex;gap:6px;padding:6px;border-radius:40px;background:var(--blanc)}
+.modes button{position:relative;padding:14px 24px;border-radius:34px;transition:color .4s}.modes .actif{background:var(--encre);color:var(--blanc)}
+.droite{justify-self:end;text-align:right;display:flex;gap:24px}
+.jouer{position:fixed;display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--vif);font-size:24px;font-weight:600;letter-spacing:-.02em;left:0;top:0;transition:scale .6s cubic-bezier(.16,1,.3,1)}.jouer:hover{scale:1.1}
+.haut{position:fixed;left:40px;right:40px;top:28px;display:flex;justify-content:space-between}.haut a+a,.haut span+span{margin-left:24px}
+.retour{position:fixed;left:40px;top:28px;visibility:hidden}
+a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1.5px}
+@media(max-width:800px){.haut{left:20px;right:20px;top:20px;font-size:15px;flex-wrap:wrap;gap:8px 0}.haut>*{width:100%}.haut a+a,.haut span+span{margin-left:12px}.mot{top:9vh;height:24vh}.bas{left:20px;right:20px;bottom:20px;grid-template-columns:1fr;gap:20px}.droite{display:none}.modes{justify-content:space-between}.modes button{padding:13px 12px;font-size:15px;white-space:nowrap}.jouer{width:104px;height:104px;font-size:20px}.retour{left:20px;top:20px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="mot" aria-hidden="true"><span></span></div>
+<canvas id="mer" aria-hidden="true"></canvas>
+<div class="ui"><div class="haut"><nav aria-label="Pages"><a href="#">Boutique</a><a href="#">Règles</a><a href="#">Profil</a></nav><div><span>Amiral, niveau 7</span><span>4 390 pièces</span></div></div>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Bataille Navale</h1>
+<div class="bas"><p class="texte" aria-live="polite"></p><div class="modes"><button data-i="0">Contre l'IA</button><button data-i="1">Duel en ligne</button><button data-i="2">En équipe</button></div><div class="droite"><a href="#">Reprendre ta partie</a></div></div>
+<button class="jouer">Jouer</button></div><button class="retour">Retour</button>
+<script type="module">
+import gsap from 'gsap';
+import { MerVivante } from './merVivante.js';
+gsap.ticker.lagSmoothing(0); // une image lente ne ralentit pas l'animation
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const LOIN = 16;
+const mer = window.mer = new MerVivante($('#mer'), { transparent:true, accent:'#ff4b2e', soleil:[-.6,.55,.5], fovPortrait:58, grille:{x:-5,z:-5,taille:10},
+  navires:[{fichier:'cuirasse',x:0,z:0},{fichier:'croiseur',x:LOIN,z:1.1},{fichier:'torpilleur',x:LOIN,z:-1.7,angle:Math.PI},{fichier:'porte-avions',x:LOIN,z:-1.2},{fichier:'torpilleur',x:LOIN,z:1.9},{fichier:'sous-marin',x:LOIN,z:.7}],
+  camera:[0,1.05,8.4], cible:[0,.35,0] });
+mer.uniforms.grille.value.w = 0;
+const d = mer.calme ? 0 : 1, large = () => innerWidth > 800;
+// Pour chaque mode : le mot, les navires présents (numéro → x) et le cadre (centre x, centre y, largeur, hauteur) en part de l'écran
+const MODES = [
+  {mot:"Contre l'IA", texte:'Tout de suite, à ton rythme, sans chrono', navires:{0:0}, cadre:[.5,.59,.46,.46], cam:[0,1.05,6.4]},
+  {mot:'Duel',        texte:'Un contre un, face à un vrai joueur', navires:{1:-1.5,2:1.9}, cadre:[.5,.59,.3,.5], cam:[0,1.5,8]},
+  {mot:'En équipe',   texte:'De 2 contre 2 à 16 contre 16', navires:{0:2.2,3:-1.8,4:-3.1,5:.3}, cadre:[.5,.59,.8,.4], cam:[0,2.3,10.4]},
+];
+const cadre = { x:.5,y:.6,l:0,h:0,r:28 }; let actif = -1, enJeu = false;
+mer.avantImage = () => {
+  const p = mer.renderer.getPixelRatio(), L = innerWidth*p, H = innerHeight*p;
+  mer.uniforms.fenetre.value.set(cadre.x*L, (1-cadre.y)*H, Math.max(.5, cadre.l*L/2), Math.max(.5, cadre.h*H/2));
+  mer.uniforms.rayon.value = Math.min(cadre.r*p, cadre.l*L/2, cadre.h*H/2);
+  mer.camera.lookAt(mer.cible);
+};
+const mot = $('.mot span');
+function ajuster() { // le mot remplit la largeur de l'écran, sans dépasser la hauteur prévue
+  mot.style.fontSize = '100px';
+  const l = mot.getBoundingClientRect().width; mot.style.fontSize = Math.min(innerWidth*.955/l*100, $('.mot').clientHeight*1.12) + 'px';
+}
+function cadrer(m, duree = 1.5) {
+  const [x,y,l,h] = m.cadre, g = large();
+  gsap.to(cadre, { x, y:g?y:.56, l:g?l:.89, h:g?h:.4, r:28, duration:duree*d, ease:'expo.inOut' });
+  gsap.to(mer.camera.position, { x:m.cam[0], y:m.cam[1], z:m.cam[2]*(g?1:1.35), duration:duree*d, ease:'expo.inOut' });
+  const b = $('.jouer').offsetWidth;
+  gsap.to('.jouer', { x:(x+(g?l:.8)/2)*innerWidth-b*(g?.5:.8), y:(g?y+h/2:.76)*innerHeight-b*(g?.8:.6), duration:duree*d, ease:'expo.inOut' });
+}
+function aller(i) {
+  i = (i+3)%3; if (i === actif || enJeu) return; const sens = i > actif ? 1 : -1, m = MODES[i], avant = actif; actif = i;
+  $$('.modes button').forEach((b,j) => { b.classList.toggle('actif', j === i); b.setAttribute('aria-pressed', j === i); });
+  mer.navires.forEach((n,j) => {
+    const ici = j in m.navires; gsap.killTweensOf(n);
+    if (ici) { if (n.cache !== false) { n.x = (avant < 0 ? -1 : sens)*LOIN; n.cache = false; } gsap.to(n, { x:m.navires[j], duration:1.9*d, delay:(avant<0?.2:.15)*d, ease:'expo.out' }); }
+    else if (n.cache === false) gsap.to(n, { x:-sens*LOIN, duration:.9*d, ease:'power3.in', onComplete:() => n.cache = true });
+    else n.cache = true;
+  });
+  cadrer(m);
+  gsap.timeline().to(mot, { yPercent:-110, duration:(avant<0?0:.5)*d, ease:'power3.in' }).add(() => { mot.textContent = m.mot; $('.texte').textContent = m.texte; ajuster(); })
+    .fromTo(mot, { yPercent:110 }, { yPercent:0, duration:1.2*d, ease:'expo.out' });
+}
+$$('[data-i]').forEach(b => b.addEventListener('click', () => aller(+b.dataset.i)));
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') aller(actif+1); if (e.key === 'ArrowLeft') aller(actif-1); });
+let repos = 0; const glisser = s => { if (Date.now() > repos) { repos = Date.now()+1300; aller(actif+s); } };
+addEventListener('wheel', e => { if (Math.abs(e.deltaY)+Math.abs(e.deltaX) > 8) glisser(e.deltaY+e.deltaX > 0 ? 1 : -1); }, { passive:true });
+let depart; addEventListener('pointerdown', e => depart = e.clientX); addEventListener('pointerup', e => { if (Math.abs(e.clientX-depart) > 60) glisser(e.clientX < depart ? 1 : -1); });
+$('.jouer').addEventListener('click', () => { // la fenêtre s'ouvre : on entre dans la bataille
+  enJeu = true; gsap.to('.ui', { autoAlpha:0, duration:.35*d });
+  gsap.to(cadre, { x:.5,y:.5,l:1.02,h:1.02,r:0, duration:1.5*d, ease:'expo.inOut' });
+  gsap.to(mer.camera.position, { x:-4.2,y:6,z:11, duration:2.6*d, delay:.3*d, ease:'expo.inOut' });
+  gsap.to(mer.uniforms.grille.value, { w:1, duration:1.4*d, delay:1.8*d }); gsap.to('.retour', { autoAlpha:1, delay:2*d, duration:.4*d });
+});
+$('.retour').addEventListener('click', () => { enJeu = false; gsap.to('.retour', { autoAlpha:0, duration:.2*d }); gsap.to(mer.uniforms.grille.value, { w:0, duration:.5*d }); cadrer(MODES[actif], 1.8); gsap.to('.ui', { autoAlpha:1, delay:1.1*d, duration:.6*d }); });
+addEventListener('resize', () => { ajuster(); if (!enJeu) cadrer(MODES[actif], 0); });
+await Promise.all([mer.pret, document.fonts.load('600 100px "Host Grotesk"')]);
+gsap.set('.jouer', { x:innerWidth*.7, y:innerHeight }); aller(0);
+document.documentElement.dataset.pret = '1';
+</script></html>

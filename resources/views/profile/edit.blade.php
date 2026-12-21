@@ -1,12 +1,11 @@
 <x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-semibold text-xl text-slate-100 leading-tight">
-            {{ __('Profile') }}
-        </h2>
-    </x-slot>
+    <x-slot name="titre">Paramètres du compte</x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+    <x-fond-mer :mot="['COMPTE']" vue="page" />
+
+    <div class="pb-10 sous-titre-en-mer">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+            <h1 class="sr-only">Ton compte</h1>
             <div class="panneau p-4 sm:p-8">
                 <div class="max-w-xl">
                     @include('profile.partials.update-profile-information-form')

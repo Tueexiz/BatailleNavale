@@ -3,7 +3,7 @@
  *   x-data="salon({ etat: {...}, moiId: 3, urls: {...} })"
  *
  * Le temps réel passe par un canal de PRÉSENCE Reverb "salon.{id}" :
- *  - here / joining / leaving : qui a la page du salon ouverte (le point vert) ;
+ *  - here / joining / leaving : qui a la page du salon ouverte (le point foncé) ;
  *  - SalonMisAJour : le nouvel état complet du salon (arrivée, départ, équipe, prêt…) ;
  *  - PartieLancee : l'hôte a lancé, tout le monde part vers le placement.
  *

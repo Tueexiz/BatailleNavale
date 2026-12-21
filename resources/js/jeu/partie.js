@@ -7,7 +7,8 @@
  *  2. on envoie { x, y } au serveur (le moteur PHP décide de tout) ;
  *  3. le serveur répond avec la liste des ÉVÉNEMENTS (mon tir, le tir de l'IA,
  *     une arme, une série...) et le nouvel ÉTAT complet de la partie ;
- *  4. on anime les événements un par un, puis on redessine tout depuis l'état.
+ *  4. on anime les événements un par un (la caméra suit l'action : grille ennemie quand
+ *     mon camp tire, ma flotte quand l'adversaire tire), puis on redessine depuis l'état.
  *
  * EN LIGNE (1v1 ou équipes), les tirs des AUTRES joueurs arrivent par Reverb
  * (événement TirEffectue sur le canal privé "partie.{id}") :
@@ -25,6 +26,8 @@
  * je suis là. Le serveur répond qui est déconnecté et si je peux réclamer la victoire.
  */
 import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
+import { iconeNavire } from './modeles';
+import { casesDuNavire } from './reglesPlacement';
 
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 /** « de Moussaillon », mais « d'Amiral » (élision devant une voyelle). */
@@ -49,6 +52,13 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         maintenant: Date.now(), // mis à jour 4 fois par seconde (pour les comptes à rebours)
         connectes: null, // participants qui ont la page ouverte (canal de présence) ; null = pas encore connu
         forfaitEnCours: false,
+        vue: 'ennemie', // ce que montre la caméra : 'ennemie' ou 'alliee'
+        feu: false, // mon propre tir est en cours
+        cible: null, // case sous la souris, ex. "C5"
+        annonce: null, // grand message bref au centre : { texte, genre, id }
+        fin: null, // 'victoire' ou 'defaite' : écran de fin
+        aide: null, // numéro de la bulle d'aide affichée (null = fermée)
+        iconeNavire,
 
         get monTour() {
             return this.etat.partie.monTour && !this.enCours;
@@ -61,6 +71,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             const actif = this.etat.partie.joueurActif;
             if (this.etat.partie.statut === 'terminee') return 'Partie terminée';
             if (this.monTour) return 'À toi de jouer';
+            if (this.feu) return 'Feu !'; // mon tir est en train d'être animé
             if (!actif) return '…';
             if (!this.enLigne) return "L'IA vise…";
             if (actif.equipe === this.etat.moi.equipe) return `Tour ${de(actif.nom)} (allié)`;
@@ -74,6 +85,54 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         get precision() {
             if (this.etat.moi.touches === null) return '?'; // brouillé : le serveur ne dit rien
             return (this.etat.moi.tirs ? Math.round((this.etat.moi.touches / this.etat.moi.tirs) * 100) : 0) + '%';
+        },
+
+        /* ---------------- Les deux flottes (panneaux) ---------------- */
+
+        /** Pour chaque case de mon navire : est-elle touchée ? ex. [false, true, false] */
+        degats(navire) {
+            const touches = new Set(this.etat.grilleAlliee.tirs.filter((t) => t.resultat !== 'rate').map((t) => `${t.x},${t.y}`));
+            return casesDuNavire(navire.x, navire.y, navire.taille, navire.orientation).map(([x, y]) => navire.coule || touches.has(`${x},${y}`));
+        },
+        /**
+         * Navires ennemis à trouver. Tout le monde a la même flotte : je connais donc les types
+         * ennemis sans rien demander au serveur (il ne révèle que les navires coulés).
+         */
+        get flotteEnnemie() {
+            const total = this.adversaires.length;
+            return this.etat.flotte.map(({ nom, taille }) => {
+                const coules = this.etat.grilleEnnemie.naviresCoules.filter((n) => n.nom === nom).length;
+                return { nom, taille, total, restants: total - coules };
+            });
+        },
+        get ennemisRestants() {
+            return this.flotteEnnemie.reduce((somme, n) => somme + n.restants, 0);
+        },
+        /** Prochaine série à débloquer (null quand elles le sont toutes). */
+        get prochaineSerie() {
+            return this.etat.series.find((s) => s.tirs_requis > (this.etat.moi.serie ?? 0)) ?? null;
+        },
+
+        /* ---------------- Caméra et messages ---------------- */
+
+        /** Tourne la caméra vers une grille. */
+        regarder(vue) {
+            this.vue = vue;
+            return scene?.viser(vue);
+        },
+        /** Mon tour : la grille ennemie. Sinon : ma flotte. */
+        regarderSelonLeTour() {
+            this.regarder(this.etat.partie.monTour || this.etat.partie.statut === 'terminee' ? 'ennemie' : 'alliee');
+        },
+        /** Grand message bref au centre de l'écran. */
+        annoncer(texte, genre) {
+            const id = Math.random();
+            this.annonce = { texte, genre, id };
+            setTimeout(() => this.annonce?.id === id && (this.annonce = null), 1500);
+        },
+        fermerAide() {
+            this.aide = null;
+            localStorage.setItem('aide-bataille', 'vue');
         },
 
         /* ---------------- Chrono ---------------- */
@@ -122,6 +181,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 this.enCours = true;
                 await this.jouerEvenements(data.evenements);
                 this.recevoirEtat(data.etat);
+                this.regarderSelonLeTour();
                 if (data.fin) {
                     await attendre(1800);
                     window.location = data.fin;
@@ -200,7 +260,14 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             const module3D = await import('./Scene3D');
             nomColonne = module3D.nomColonne;
             this.COULEURS = module3D.COULEURS;
-            scene = new module3D.Scene3D(this.$refs.scene, this.etat.partie.taille);
+            await document.fonts.load('600 56px Archivo').catch(() => {}); // police des lettres A, B, C…
+            this.vue = this.etat.partie.monTour ? 'ennemie' : 'alliee';
+            scene = new module3D.Scene3D(this.$refs.scene, this.etat.partie.taille, {
+                vue: this.vue,
+                ecart: 6,
+                // Place prise par les panneaux, en pixels (grand écran : un panneau de chaque côté)
+                marges: () => (window.innerWidth >= 1280 ? { haut: 128, bas: 70, gauche: 290, droite: 290 } : { haut: 110, bas: 64, gauche: 12, droite: 12 }),
+            });
             scene.onSurvol = (c) => this.survoler(c);
             scene.onClic = (c) => this.tirer(c);
             this.dessiner();
@@ -209,6 +276,10 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 this.noter('Temps de placement écoulé : ta flotte et tes caisses ont été placées au hasard.', 'danger');
             }
             this.decalage = this.etat.partie.maintenant - Date.now();
+            if (!localStorage.getItem('aide-bataille')) this.aide = 0; // première partie : bulles d'aide
+            window.addEventListener('keydown', (e) => {
+                if (e.key.toLowerCase() === 'v') this.regarder(this.vue === 'ennemie' ? 'alliee' : 'ennemie');
+            });
 
             if (this.enLigne) {
                 this.ecouter();
@@ -298,6 +369,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             try {
                 await this.jouerEvenements(e.evenements);
                 await this.rechargerEtat();
+                this.regarderSelonLeTour();
                 if (e.fin) {
                     await attendre(1800);
                     window.location = e.fin;
@@ -322,6 +394,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         },
 
         survoler(c) {
+            this.cible = c?.grille === 'ennemie' && !this.dejaVisee(c.x, c.y) ? this.coord(c.x, c.y) : null;
             if (c && c.grille === 'ennemie' && this.monTour && !this.dejaVisee(c.x, c.y)) {
                 scene.surligner('ennemie', [[c.x, c.y]], this.COULEURS.valide);
             } else {
@@ -330,15 +403,18 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         },
 
         async tirer(c) {
-            if (c.grille !== 'ennemie' || !this.monTour || this.dejaVisee(c.x, c.y)) return;
-            this.enCours = true;
+            if (c.grille !== 'ennemie' || !this.monTour) return;
+            if (this.dejaVisee(c.x, c.y)) return this.annoncer('Case déjà visée', 'info');
+            this.enCours = this.feu = true;
             this.erreur = null;
+            this.cible = null;
             scene.surligner('ennemie', [], 0);
 
             try {
                 const { data } = await window.axios.post(urlTir, { x: c.x, y: c.y }, { headers: this.entetesSocket() });
                 await this.jouerEvenements(data.evenements);
                 this.recevoirEtat(data.etat);
+                this.regarderSelonLeTour();
 
                 if (data.fin) {
                     await attendre(1800);
@@ -347,7 +423,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             } catch (e) {
                 this.erreur = e.response?.data?.message ?? 'Erreur réseau, réessaie.';
             } finally {
-                this.enCours = false;
+                this.enCours = this.feu = false;
             }
         },
 
@@ -357,21 +433,31 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             let equipePrecedente = monEquipe;
             // En équipe, un tour peut contenir des dizaines de tirs (IA) : on accélère pour rester sous ~3 s
             const nbTirs = evenements.filter((ev) => ev.type === 'tir').length;
-            const pause = this.enLigne ? Math.max(60, Math.min(350, 3000 / nbTirs)) : 180;
+            const pause = Math.max(60, Math.min(450, 3000 / nbTirs));
+            // Durée de vol d'un obus : long s'il y a peu de tirs, aucun obus s'il y en a trop
+            const dureeObus = nbTirs <= 2 ? 0.8 : nbTirs <= 12 ? 0.3 : 0;
 
             for (const ev of evenements) {
                 const monCamp = ev.equipe === monEquipe; // moi ou un coéquipier
                 const grille = monCamp ? 'ennemie' : 'alliee'; // mon camp tire sur la grille ennemie
+                if (ev.tireur) this.feu = ev.tireur === this.etat.moi.nom;
 
                 if (ev.type === 'tour_passe') {
                     const qui = ev.tireur === this.etat.moi.nom ? "Tu n'as" : `${this.qui(ev)} n'a`;
                     this.noter(`${qui} pas joué à temps : tour passé.`, 'danger');
                 } else if (ev.type === 'tir') {
-                    if (!this.enLigne && !monCamp && equipePrecedente === monEquipe) await attendre(700); // l'IA "réfléchit"
+                    if (!this.enLigne && !monCamp && equipePrecedente === monEquipe) await attendre(500); // l'IA "réfléchit"
+                    if (dureeObus) await this.regarder(grille); // sinon la caméra n'arrêterait pas de bouger
+                    await scene.tirerObus(grille, ev.x, ev.y, dureeObus);
                     scene.animerImpact(grille, ev.x, ev.y, ev.resultat);
                     scene.ajouterMarqueur(grille, ev.x, ev.y, ev.resultat);
                     this.noter(this.texteTir(ev), ev.resultat === 'rate' ? 'rate' : monCamp ? 'succes' : 'danger');
                     if (ev.caisse) this.noter(this.texteCaisse(ev), 'or');
+                    if (dureeObus) this.annoncerTir(ev, monCamp);
+                    if (ev.resultat === 'coule' && ev.navire) {
+                        scene.coulerNavire(grille, ev.navire);
+                        if (dureeObus) await attendre(1500); // le temps de voir le navire sombrer
+                    }
                     await attendre(pause);
                 } else if (ev.type === 'arme') {
                     this.noter(`${this.qui(ev)} : ${ev.navire} déclenche ${ev.nom} !`, 'arme');
@@ -383,6 +469,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                     this.noter(`Tir bonus pour ${this.qui(ev)} : ${restants}.`, 'info');
                 } else if (ev.type === 'fin') {
                     const victoire = ev.equipe_gagnante === monEquipe;
+                    this.fin = victoire ? 'victoire' : 'defaite';
                     const perdus = this.etat.partie.mode === 'equipe' ? 'ton équipe est coulée' : 'ta flotte est coulée';
                     this.noter(victoire ? 'VICTOIRE ! Flotte ennemie anéantie.' : `DÉFAITE… ${perdus}.`, 'info');
                 }
@@ -395,6 +482,18 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             if (ev.tireur === this.etat.moi.nom) return 'Toi';
             if (!this.enLigne) return "L'IA";
             return ev.equipe === this.etat.moi.equipe ? `${ev.tireur} (allié)` : ev.tireur;
+        },
+
+        /** Le résultat du tir en grand : c'est l'information la plus importante du tour. */
+        annoncerTir(ev, monCamp) {
+            const texte = {
+                rate: 'Raté',
+                touche: 'Touché !',
+                coule: `${ev.navire?.nom ?? 'Navire'} coulé !`,
+                caisse: 'Caisse !',
+                brouille: 'Radar brouillé',
+            }[ev.resultat];
+            this.annoncer(texte, ev.resultat === 'rate' ? 'info' : ev.resultat === 'caisse' ? 'or' : monCamp ? 'succes' : 'danger');
         },
 
         texteTir(ev) {
@@ -421,24 +520,31 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             this.journal = this.journal.slice(0, 40);
         },
 
-        /** Redessine les deux grilles à partir de l'état envoyé par le serveur. */
+        /** Met les deux grilles d'accord avec l'état envoyé par le serveur. */
         dessiner() {
             const { flotte, flotteAlliee, grilleAlliee, grilleEnnemie } = this.etat;
-            scene.viderGrille('alliee');
-            scene.viderGrille('ennemie');
+            const allies = (flotteAlliee ?? []).map((n) => ({ ...n, allie: true }));
 
-            // Ma grille : ma flotte, celle de mes coéquipiers (en bleu) + les tirs adverses
-            flotte.forEach((n) => scene.ajouterNavire('alliee', n.x, n.y, n.taille, n.orientation, n.coule));
-            (flotteAlliee ?? []).forEach((n) => scene.ajouterNavire('alliee', n.x, n.y, n.taille, n.orientation, n.coule, true));
-            grilleAlliee.tirs.forEach((t) => scene.ajouterMarqueur('alliee', t.x, t.y, t.resultat));
+            // Ma grille : ma flotte, celle de mes coéquipiers (en bleu) et les tirs adverses
+            this.dessinerGrille('alliee', [...flotte, ...allies], grilleAlliee.tirs);
 
-            // Grille ennemie : navires coulés, les caisses de mon équipe, nos tirs, les cases révélées
-            grilleEnnemie.naviresCoules.forEach((n) => scene.ajouterNavire('ennemie', n.x, n.y, n.taille, n.orientation, true));
+            // Grille ennemie : seulement les navires coulés, nos tirs...
+            this.dessinerGrille('ennemie', grilleEnnemie.naviresCoules.map((n) => ({ ...n, coule: true })), grilleEnnemie.tirs);
+            // ... les caisses de mon équipe et les cases révélées
             grilleEnnemie.caisses.filter((k) => !k.recuperee).forEach((k) => scene.ajouterCaisse('ennemie', k.x, k.y));
             grilleEnnemie.revelees
                 .filter((r) => !this.dejaVisee(r.x, r.y))
                 .forEach((r) => scene.ajouterMarqueur('ennemie', r.x, r.y, r.occupe ? 'revele_occupe' : 'revele_vide'));
-            grilleEnnemie.tirs.forEach((t) => scene.ajouterMarqueur('ennemie', t.x, t.y, t.resultat));
+        },
+
+        dessinerGrille(grille, navires, tirs) {
+            scene.majNavires(grille, navires);
+            scene.effacerMarqueurs(grille);
+            // Toutes les cases d'un navire coulé sont rose sombre, pas seulement celle du dernier tir
+            const coulees = new Set(
+                navires.filter((n) => n.coule).flatMap((n) => casesDuNavire(n.x, n.y, n.taille, n.orientation)).map(([x, y]) => `${x},${y}`),
+            );
+            tirs.forEach((t) => scene.ajouterMarqueur(grille, t.x, t.y, coulees.has(`${t.x},${t.y}`) ? 'coule' : t.resultat));
         },
     };
 }
