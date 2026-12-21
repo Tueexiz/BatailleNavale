@@ -27,6 +27,21 @@ class AccueilTest extends TestCase
             ->assertSee("Contre l'IA", false);
     }
 
+    public function test_l_accueil_propose_de_reprendre_la_partie_en_cours(): void
+    {
+        $this->seed(\Database\Seeders\CatalogueSeeder::class);
+        $joueur = User::factory()->create()->fresh(); // fresh() : relit le niveau 1 mis par la base
+
+        $this->actingAs($joueur)->get('/accueil')->assertOk()->assertDontSee('Reprendre ta partie');
+
+        $this->post('/parties/ia');
+        $partie = \App\Models\Partie::latest('id')->first();
+        $this->get('/accueil')->assertSee('Reprendre ta partie')->assertSee(route('parties.show', $partie), false);
+
+        $partie->update(['statut' => 'terminee']);
+        $this->get('/accueil')->assertDontSee('Reprendre ta partie');
+    }
+
     public function test_connexion_avec_le_pseudo(): void
     {
         $joueur = User::factory()->create(['pseudo' => 'Amiral']);

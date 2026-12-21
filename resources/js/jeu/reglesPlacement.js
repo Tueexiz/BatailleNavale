@@ -28,3 +28,29 @@ export function placementValide(cases, tailleGrille, occupees) {
         x >= 0 && y >= 0 && x < tailleGrille && y < tailleGrille && !occupees.has(`${x},${y}`),
     );
 }
+
+/**
+ * Le joueur tient un navire par sa case n° `prise` et vise la case c :
+ * où commence le navire ? On le garde toujours entier dans la grille.
+ */
+export function debutDuNavire(c, taille, orientation, prise, tailleGrille) {
+    const borner = (v) => Math.min(Math.max(v, 0), tailleGrille - taille);
+    return orientation === 'H' ? { x: borner(c.x - prise), y: c.y } : { x: c.x, y: borner(c.y - prise) };
+}
+
+/**
+ * Tourner un navire posé, en gardant la case c sous lui. On essaie d'abord de pivoter
+ * autour de c, puis de décaler le navire. null = aucune place.
+ */
+export function pivoter(navire, c, tailleGrille, occupees) {
+    const orientation = navire.orientation === 'H' ? 'V' : 'H';
+    const prise = Math.abs(c.x - navire.x) + Math.abs(c.y - navire.y);
+    const essais = [...Array(navire.taille).keys()].sort((a, b) => Math.abs(a - prise) - Math.abs(b - prise));
+    for (const essai of essais) {
+        const debut = debutDuNavire(c, navire.taille, orientation, essai, tailleGrille);
+        if (placementValide(casesDuNavire(debut.x, debut.y, navire.taille, orientation), tailleGrille, occupees)) {
+            return { ...debut, orientation };
+        }
+    }
+    return null;
+}

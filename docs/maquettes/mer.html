@@ -1,0 +1,19 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maquette mer · Bataille Navale</title>
+<style>*{margin:0}body{overflow:hidden;font:500 18px Figtree,system-ui,sans-serif}#mer{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+p{position:fixed;left:50%;bottom:24px;translate:-50%;white-space:nowrap;padding:12px 20px;border-radius:12px;background:#f1faee;color:#1d3557}</style>
+<canvas id="mer"></canvas><p id="aide">Glisse pour tourner autour de ta flotte, molette pour zoomer</p>
+<script type="module">
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MerVivante } from './merVivante.js';
+const q = Math.PI/2, canvas = document.getElementById('mer');
+// Grille de 10 cases, coin en (-5,-5). Un navire est centré sur ses cases.
+const m = window.mer = new MerVivante(canvas, { grille:{x:-5,z:-5,taille:10},
+  navires:[{fichier:'porte-avions',x:-1.5,z:-2.5},{fichier:'cuirasse',x:1,z:2.5},{fichier:'croiseur',x:3.5,z:-1,angle:q},{fichier:'sous-marin',x:-3.5,z:1,angle:q},{fichier:'torpilleur',x:-1,z:.5}],
+  camera:[-4.6,4.6,11.4], cible:[0,-.4,0] });
+const o = new OrbitControls(m.camera, canvas);
+o.target.copy(m.cible); o.enableDamping = true; o.minDistance = 4; o.maxDistance = 22; o.maxPolarAngle = 1.32; o.enablePan = false;
+m.avantImage = () => o.update();
+const aide = document.getElementById('aide'), texte = aide.textContent;
+canvas.addEventListener('pointermove', e => { const c = m.caseSous(e); m.uniforms.survol.value.set(c?.x ?? -1, c?.y ?? -1); aide.textContent = c ? `Case ${'ABCDEFGHIJ'[c.x]}${c.y+1}` : texte; });
+m.pret.then(() => document.documentElement.dataset.pret = '1');
+</script></html>

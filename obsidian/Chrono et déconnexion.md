@@ -34,7 +34,7 @@ Le serveur enregistre **l'heure limite** du tour, pas un compte à rebours : `pa
   ┌─────────── tour du Moussaillon ───────────┐
   10:00:00                                 10:00:30
         navigateurs : barre qui se vide      │  chrono à 0 → POST /parties/1/temps-ecoule
-        (rouge sous 5 s)                     │  serveur : maintenant >= fin_tour_at ? oui → tour passé
+        (chiffre plus grand                  │  serveur : maintenant >= fin_tour_at ? oui → tour passé
 ```
 `debutDeTour()` est appelé à **chaque** changement de joueur actif : premier tour, tir normal, **tir bonus**, tour passé. À ce moment, les IA ont déjà joué : le joueur actif est un humain.
 
@@ -56,6 +56,7 @@ Si l'horloge du PC avance de 5 min, le décalage vaut −5 min et le chrono rest
 **Deux navigateurs appellent en même temps** : le 2e attend la fin de la transaction du 1er, puis relit la partie : l'échéance a changé (+30 s) → 422. Un seul tour passé. Testé : `test_un_double_appel_ne_passe_qu_un_seul_tour`.
 
 Le serveur refuse aussi un **tir arrivé après l'échéance** (+ 2 s de marge) : « Temps écoulé : ton tour est passé. »
+Exception : les **IA**. Elles jouent juste après un tour manqué, quand l'ancienne échéance est encore en place ; les refuser bloquait la partie (corrigé le 2026-12-19).
 
 ### Filet de sécurité : `php artisan parties:verifier-chronos`
 Si plus personne n'a la page ouverte, aucun navigateur n'appelle `temps-ecoule`. La commande (dans `routes/console.php`) fait passer les tours expirés ; elle est **planifiée chaque minute**. En dev on n'en a pas besoin ; en prod : `php artisan schedule:work` ou un cron.
@@ -95,7 +96,7 @@ Effet sur chaque adversaire humain : `effets.brouillage = 2` → **ses 2 prochai
 - Dans `tirer()`, un tir brouillé ajoute l'id du tir dans `effets.tirs_brouilles` et décrémente `brouillage`.
 - **Masqué côté serveur** dans `EtatPartie` : résultat `brouille` au lieu de touché/raté, navire coulé et caisse ramassée cachés, et `serie`, `touches`, `monnaie`, `xp` à `null` (sinon ils trahiraient une touche). Même en lisant le JSON, la victime ne sait rien.
 - La réponse HTTP du tir est filtrée par `MoteurDeJeu::masquerTirsBrouilles()` (les séries débloquées ne sont pas annoncées).
-- En 3D : un **« ? »** violet sur la case ; bandeau « Radar brouillé ».
+- En 3D : un **« ? »** foncé sur la case ; bandeau « Radar brouillé ».
 - **Révélation** : au début du tour suivant de la victime, une fois `brouillage` à 0, `tirs_brouilles` est vidé → les vrais résultats s'affichent (« Brouillage terminé » dans le journal).
 - Les autres joueurs (dont la cible) voient les vrais résultats : seule la victime est brouillée.
 - **Complété le 2026-12-18** : pendant le brouillage, la victime ne voit pas non plus le nombre de **tirs bonus** restants (sinon « Barrage débloqué » trahirait des touches), ni les cases révélées par ses armes (sonar…), ni son **niveau / ses pièces** dans la barre du haut (`$tresorMasque`).

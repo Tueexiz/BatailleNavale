@@ -36,6 +36,18 @@ class Navire extends Model
         return $this->belongsTo(ExemplaireArme::class);
     }
 
+    /** Le bateau acheté par le joueur pour ce type (null = navire de base). */
+    public function bateau(): BelongsTo
+    {
+        return $this->belongsTo(Bateau::class);
+    }
+
+    /** Nombre de tirs normaux pour charger l'arme embarquée, bonus du bateau compris. */
+    public function rechargeTirs(): int
+    {
+        return max(1, $this->exemplaireArme->arme->recharge_tirs - ($this->bateau?->bonus_recharge ?? 0));
+    }
+
     /** Liste des cases [x, y] occupées par le navire. */
     public function cases(): array
     {

@@ -8,8 +8,8 @@ Retour : [[00 - Accueil]]
 - Diagramme draw.io : `docs/MCD.drawio` (à ouvrir sur app.diagrams.net)
 - Version détaillée avec le MLD : `docs/MCD.md`
 
-## Les 11 entités
-- **Catalogue** (données fixes, remplies par les seeders) : `TYPE_BATEAU`, `ARME`, `SERIE`
+## Les 12 entités
+- **Catalogue** (données fixes, remplies par les seeders) : `TYPE_BATEAU`, `BATEAU`, `ARME`, `SERIE`
 - **Joueur et possessions** : `JOUEUR`, `EXEMPLAIRE_ARME`
 - **Social** : `SALON` (+ amitié = association réflexive sur JOUEUR)
 - **Partie** : `PARTIE`, `PARTICIPANT`, `NAVIRE`, `CAISSE`, `TIR`
@@ -42,6 +42,13 @@ Migrations : `2026_12_18_000001_ajouter_chrono_placement.php` et `2026_12_18_000
 `parties.equipe_gagnante` était déjà nullable : une partie **abandonnée par tous** se termine avec `equipe_gagnante = NULL` (sans vainqueur).
 
 Le diagramme `docs/MCD.drawio` contient tous ces attributs (chrono, présence, placement, salon privé).
+
+## Les bateaux de la boutique (2026-12-20)
+- Entité **BATEAU** (`bateaux`) : `nom`, `niveau_requis`, `prix`, `bonus_recharge` (tirs en moins), `charge_depart` (%). Elle est liée à TYPE_BATEAU : le navire qu'elle remplace.
+- **ACQUERIR** (JOUEUR 0,n ↔ BATEAU 0,n) : table de liaison `bateau_user`, clé primaire `(user_id, bateau_id)`, donc un seul achat possible.
+- NAVIRE a `bateau_id`, nullable : le bateau engagé, noté au placement. Un achat en pleine partie ne change pas la partie.
+
+Migration : `2026_12_20_000001_ajouter_bateaux.php`. Le diagramme `docs/MCD.drawio` n'a pas encore cette entité.
 
 ## Passage MCD → MLD
 - 1,1 ↔ 0,n → **clé étrangère** côté 1,1

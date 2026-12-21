@@ -1,80 +1,108 @@
+{{-- Règles : un chapitre à la fois, écrit sur la mer --}}
 <x-app-layout>
     <x-slot name="titre">Règles</x-slot>
+    <x-slot name="surScene">1</x-slot>
 
-    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <h1 class="font-titre text-3xl">Règles du jeu</h1>
+    <x-vitrine titre="Comment jouer" :chapitres="[
+        'essentiel' => ['nom' => 'L\'essentiel', 'mot' => ['COMMENT', 'JOUER']],
+        'flotte' => ['nom' => 'La flotte', 'mot' => ['FLOTTE'], 'vue' => 'equipe'],
+        'combat' => ['nom' => 'Le combat', 'mot' => ['COMBAT'], 'vue' => 'Cuirassé'],
+        'caisses' => ['nom' => 'Les caisses bonus', 'mot' => ['CAISSES'], 'vue' => 'Croiseur'],
+        'armes' => ['nom' => 'Les armes spéciales', 'mot' => ['ARMES'], 'vue' => 'Porte-avions'],
+        'series' => ['nom' => 'Les séries de tirs', 'mot' => ['SÉRIES'], 'vue' => 'Torpilleur'],
+        'equipe' => ['nom' => 'En ligne et en équipe', 'mot' => ['ÉQUIPE'], 'vue' => 'equipe'],
+        'chrono' => ['nom' => 'Chrono et déconnexion', 'mot' => ['CHRONO'], 'vue' => 'Sous-marin'],
+    ]">
+        <x-vitrine-texte cle="essentiel">
+            <p class="vitrine-phrase">Coule les 5 navires ennemis avant de perdre les tiens.</p>
+            <ol class="space-y-2">
+                <li><strong>Place tes 5 navires.</strong> Glisse-les sur ta grille, clique dessus pour les tourner.</li>
+                <li><strong>Tire chez l'ennemi.</strong> Une case par tour. Une explosion : touché. Une gerbe d'eau : raté.</li>
+                <li><strong>Coule toute sa flotte.</strong> Le premier qui y arrive gagne.</li>
+            </ol>
+        </x-vitrine-texte>
 
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">1. La flotte</h2>
-            <p>Chaque joueur place 5 navires sur sa grille (10×10 en 1v1), horizontalement ou verticalement, sans dépasser ni se chevaucher :</p>
-            <ul class="list-disc ps-6 text-slate-300">
-                <li>Porte-avions : 5 cases</li>
-                <li>Cuirassé : 4 cases</li>
-                <li>Croiseur : 3 cases</li>
-                <li>Sous-marin : 3 cases</li>
-                <li>Torpilleur : 2 cases</li>
+        <x-vitrine-texte cle="flotte">
+            <p class="vitrine-phrase">5 navires par joueur, posés à l'horizontale ou à la verticale.</p>
+            <ul class="space-y-2">
+                @foreach (['Porte-avions' => 5, 'Cuirassé' => 4, 'Croiseur' => 3, 'Sous-marin' => 3, 'Torpilleur' => 2] as $nom => $cases)
+                    <li class="flex items-center gap-4">
+                        <span class="w-32">{{ $nom }}</span>
+                        {{-- La taille, dessinée en cases --}}
+                        <span class="flex gap-1" aria-hidden="true">
+                            @for ($i = 0; $i < $cases; $i++)
+                                <span class="w-6 h-6 rounded-[3px] bg-blanc"></span>
+                            @endfor
+                        </span>
+                        <span class="sr-only">{{ $cases }} cases</span>
+                    </li>
+                @endforeach
             </ul>
-        </section>
+            <p>Ils ne peuvent ni sortir de la grille (10×10 en 1 contre 1), ni se chevaucher.</p>
+        </x-vitrine-texte>
 
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">2. Les caisses bonus</h2>
-            <p>Pendant le placement de ta flotte, tu caches aussi des caisses sur la grille adverse. Comme en bataille navale on ne tire que sur la grille adverse, <strong>ces caisses sont pour toi</strong> : quand tu tires sur une case où tu as posé une caisse, tu gagnes immédiatement de la monnaie et de l'XP.</p>
-            <ul class="list-disc ps-6 text-slate-300">
-                <li>Ton adversaire ne voit pas tes caisses.</li>
-                <li>Le tir compte quand même normalement : si un navire est sur la même case, il est touché <em>et</em> tu ramasses la caisse.</li>
-                <li>Astuce : place tes caisses là où tu comptes tirer de toute façon, pour ne pas gaspiller de tirs.</li>
-                <li>En équipe : la caisse revient au coéquipier qui tire dessus.</li>
+        <x-vitrine-texte cle="combat">
+            <p class="vitrine-phrase">On tire chacun son tour, une case à la fois.</p>
+            <ul>
+                <li><strong>Raté</strong> : il n'y avait que de l'eau.</li>
+                <li><strong>Touché</strong> : un navire brûle sur cette case.</li>
+                <li><strong>Coulé</strong> : toutes les cases du navire sont touchées.</li>
+                <li><strong>Caisse</strong> : tu as trouvé un bonus.</li>
             </ul>
-        </section>
+            <p>La partie s'arrête quand les 5 navires d'un camp sont coulés.</p>
+        </x-vitrine-texte>
 
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">3. Le combat</h2>
-            <p>On tire chacun son tour. Une case peut être : <span class="text-sky-300">eau</span>, <span class="text-slate-300">raté</span>, <span class="text-alerte">touché</span>, <span class="text-alerte font-bold">coulé</span> ou <span class="text-or">caisse découverte</span>. La partie se termine quand les 5 navires d'un camp sont coulés.</p>
-        </section>
-
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">4. Armes spéciales</h2>
-            <p>Les armes s'achètent dans la boutique avec la monnaie et se débloquent avec le niveau. On en équipe une par navire.</p>
-            <ul class="list-disc ps-6 text-slate-300">
-                <li>Chaque <strong>tir normal</strong> recharge d'un cran les armes de tes navires encore à flot.</li>
-                <li>Quand une arme est chargée (ex. 5 tirs), elle se déclenche <strong>automatiquement</strong> sur ton tir suivant, puis la recharge recommence.</li>
-                <li>Un navire <strong>coulé perd son arme</strong> : protège tes navires les mieux armés !</li>
+        <x-vitrine-texte cle="caisses">
+            <p class="vitrine-phrase">Tire sur tes caisses pour gagner des pièces et de l'expérience.</p>
+            <ul>
+                <li>Pendant le placement, tu les caches toi-même <strong>sur la grille adverse</strong>. Ton adversaire ne les voit pas.</li>
+                <li>Pose-les là où tu comptais tirer : tu ne gaspilles aucun tir.</li>
+                <li>S'il y a un navire sur la même case, il est touché <strong>et</strong> tu prends la caisse.</li>
+                <li>En équipe, la caisse revient à celui qui tire dessus.</li>
             </ul>
-        </section>
+        </x-vitrine-texte>
 
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">5. Séries de tirs</h2>
-            <p>Enchaîne les tirs réussis sans rater (toucher un navire ou ramasser une caisse) pour débloquer des bonus :</p>
-            <ul class="list-disc ps-6 text-slate-300">
-                <li><strong>3 : Éclaireurs</strong>, une zone 3×3 de la grille ennemie est révélée.</li>
-                <li><strong>5 : Brouillage radar</strong>, l'adversaire ne voit pas le résultat de ses 2 prochains tirs (case marquée <span class="text-purple-300 font-bold">?</span>) ; tout est révélé à son tour suivant. Contre l'IA : elle tire au hasard pendant 2 tours.</li>
-                <li><strong>7 : Barrage</strong>, 3 tirs gratuits d'affilée.</li>
-                <li><strong>9 : Pression</strong>, en ligne, le chrono de l'adversaire passe à <strong>10 s</strong> pendant 3 tours (contre l'IA : elle tire au hasard pendant 3 tours).</li>
+        <x-vitrine-texte cle="armes">
+            <p class="vitrine-phrase">Une arme par navire. Elle se charge quand tu tires, puis part toute seule.</p>
+            <ul>
+                <li>Chaque tir normal recharge d'un cran les armes de tes navires à flot.</li>
+                <li>Arme chargée : elle se déclenche à ton tir suivant, puis la recharge recommence.</li>
+                <li>Un navire coulé perd son arme. Protège les mieux armés.</li>
+                <li>Les bateaux de la boutique rechargent leur arme plus vite. Ils gardent la même taille.</li>
             </ul>
-            <p class="text-slate-400 text-sm">Un tir dans l'eau remet la série à zéro.</p>
-        </section>
+            <p><a href="{{ route('boutique') }}" class="lien">Voir les armes à la boutique</a></p>
+        </x-vitrine-texte>
 
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">6. En ligne et en équipe</h2>
-            <p>Crée un salon (1v1 ou équipes de 2v2 à 16v16), partage son code, mets-toi prêt : l'hôte lance la partie.</p>
-            <ul class="list-disc ps-6 text-slate-300">
-                <li>Personne ne peut tirer tant que <strong>tous</strong> les joueurs n'ont pas validé leur placement.</li>
-                <li>Chaque équipe a <strong>une grande grille commune</strong> : chaque joueur y place sa propre flotte, sans chevaucher celles de ses coéquipiers. La grille grandit avec l'équipe : 10×10 en 1v1, 15×15 en 2v2… 40×40 en 16v16.</li>
-                <li>Les équipes jouent <strong>à tour de rôle</strong>, un joueur à la fois : équipe 1 joueur 1, équipe 2 joueur 1, équipe 1 joueur 2…</li>
-                <li>Si ta flotte est coulée, tu <strong>continues de tirer</strong> à ton tour pour aider ton équipe (mais tu perds tes armes spéciales).</li>
-                <li>L'équipe qui coule <strong>toutes</strong> les flottes adverses gagne. Abandonner fait perdre toute son équipe.</li>
-            </ul>
-        </section>
+        <x-vitrine-texte cle="series">
+            <p class="vitrine-phrase">Enchaîne les tirs réussis pour débloquer un bonus. Un tir dans l'eau remet à zéro.</p>
+            <dl class="vitrine-series">
+                <div><dt>3 <span>Éclaireurs</span></dt><dd>Une zone 3×3 de la grille ennemie est révélée.</dd></div>
+                <div><dt>5 <span>Brouillage radar</span></dt><dd>L'adversaire ne voit pas le résultat de ses 2 prochains tirs. L'IA, elle, tire au hasard.</dd></div>
+                <div><dt>7 <span>Barrage</span></dt><dd>3 tirs gratuits d'affilée.</dd></div>
+                <div><dt>9 <span>Pression</span></dt><dd>L'adversaire n'a plus que {{ config('jeu.chrono.duree_tour_reduite') }} s par tour, pendant 3 tours. L'IA, elle, tire au hasard.</dd></div>
+            </dl>
+            <p>Ramasser une caisse compte comme un tir réussi.</p>
+        </x-vitrine-texte>
 
-        <section class="panneau p-6 space-y-2">
-            <h2 class="titre-section">7. Chrono, déconnexion et forfait</h2>
-            <ul class="list-disc ps-6 text-slate-300">
-                <li>En ligne, chaque tour dure <strong>{{ config('jeu.chrono.duree_tour') }} secondes</strong> (la barre devient rouge sous 5 s). Temps écoulé : ton tour passe et ta série retombe à zéro. Contre l'IA, pas de chrono.</li>
-                <li>C'est le <strong>serveur</strong> qui chronomètre : changer l'heure de ton ordinateur ne sert à rien.</li>
-                <li>Un joueur est <strong>déconnecté</strong> s'il laisse passer {{ config('jeu.deconnexion.tours_manques_max') }} tours d'affilée ou ne donne plus signe de vie pendant {{ config('jeu.deconnexion.delai_inactivite') }} s (onglet fermé). S'il revient, il reprend normalement.</li>
-                <li>En 1v1, tu vois « Adversaire déconnecté » avec un compte à rebours ; à la fin, tu peux <strong>réclamer la victoire par forfait</strong> (avec les récompenses d'une victoire).</li>
-                <li>En équipe, les tours d'un joueur absent passent au chrono. Si <strong>toute</strong> l'équipe adverse est déconnectée, ton équipe peut réclamer la victoire.</li>
+        <x-vitrine-texte cle="equipe">
+            <p class="vitrine-phrase">Crée un salon, partage son code, et l'hôte lance quand tout le monde est prêt.</p>
+            <ul>
+                <li>De 1 contre 1 à 16 contre 16. La grille grandit avec l'équipe, de 10×10 à 40×40.</li>
+                <li>Une équipe partage une seule grande grille : chacun y place sa flotte.</li>
+                <li>Les équipes tirent à tour de rôle, un joueur à la fois. On commence quand tous ont placé leur flotte.</li>
+                <li>Ta flotte est coulée ? Tu tires encore, mais sans armes spéciales.</li>
+                <li>L'équipe qui coule <strong>toutes</strong> les flottes adverses gagne. Si un joueur abandonne, son équipe perd.</li>
             </ul>
-        </section>
-    </div>
+        </x-vitrine-texte>
+
+        <x-vitrine-texte cle="chrono">
+            <p class="vitrine-phrase">En ligne, tu as {{ config('jeu.chrono.duree_tour') }} secondes pour tirer. Contre l'IA, pas de chrono.</p>
+            <ul>
+                <li>Temps écoulé : ton tour passe et ta série retombe à zéro. C'est le serveur qui compte.</li>
+                <li>Un joueur est déconnecté après {{ config('jeu.deconnexion.tours_manques_max') }} tours manqués ou {{ config('jeu.deconnexion.delai_inactivite') }} s sans signe de vie. S'il revient, il reprend sa place.</li>
+                <li>En 1 contre 1, si l'autre ne revient pas, tu peux réclamer la victoire, avec ses récompenses.</li>
+                <li>En équipe, les tours d'un absent passent. La victoire se réclame si toute l'équipe adverse est partie.</li>
+            </ul>
+        </x-vitrine-texte>
+    </x-vitrine>
 </x-app-layout>

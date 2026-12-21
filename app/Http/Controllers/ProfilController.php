@@ -56,6 +56,7 @@ class ProfilController extends Controller
             'stats' => $stats,
             'historique' => $participations->take(10),
             'typesBateaux' => TypeBateau::orderBy('id')->get(),
+            'bateaux' => $joueur->bateaux()->get()->keyBy('type_bateau_id'),
             'exemplaires' => $joueur->exemplaires()->with('arme.typeBateau')->orderBy('arme_id')->get(),
             'amis' => $joueur->amis()->sortBy('pseudo'),
             'demandesRecues' => $joueur->demandesRecues()->wherePivot('statut', 'en_attente')->get(),

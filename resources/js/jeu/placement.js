@@ -3,43 +3,97 @@
  * Fait le lien entre l'interface Alpine.js (boutons, liste des bateaux)
  * et la scène 3D. C'est un composant Alpine :
  *   x-data="placement({ taille: 10, flotte: [...], url: '/parties/1/placement' })"
+ *
+ * Deux étapes : 'navires' (sur ma grille), puis 'caisses' (sur la grille ennemie).
+ *
+ * Deux façons de poser un navire :
+ *   - GLISSER : on l'attrape (dans la liste ou sur la grille), on le lâche sur une case ;
+ *   - CLIQUER : on le choisit dans la liste, puis on clique une case (pratique au doigt).
+ * Cliquer un navire posé le fait tourner. Le lâcher hors de la grille le retire.
  */
-import { NB_CAISSES, casesDuNavire, placementValide } from './reglesPlacement';
+import { NB_CAISSES, casesDuNavire, debutDuNavire, pivoter, placementValide } from './reglesPlacement';
 import { chronoPlacement } from './chronoPlacement';
+import { iconeNavire } from './modeles';
+
+const auHasard = (max) => Math.floor(Math.random() * max);
+/** Ensemble des cases "x,y" occupées par une liste de navires. */
+const casesPrises = (navires) =>
+    new Set(navires.flatMap((n) => casesDuNavire(n.x, n.y, n.taille, n.orientation)).map(([x, y]) => `${x},${y}`));
 
 export function placement({ taille = 10, flotte, url, allies = { navires: [], caisses: [], joueurs: [] }, urlAllies = null, partieId = null, chrono = null, urlPartie = null }) {
-    // La flotte vient du serveur (table types_bateaux) : { id, nom, taille }
-    const FLOTTE = flotte;
-
     // La scène 3D est gardée HORS de l'état Alpine : Alpine rendrait réactifs
     // tous les objets Three.js, ce qui est lent et inutile.
     let scene = null;
     let COULEURS = {};
+    let derniereCase = null; // dernière case visée (pour redessiner quand on tourne)
 
     return {
         taille,
-        flotte: FLOTTE,
-        orientation: 'H',
-        navires: [], // bateaux posés : { nom, taille, x, y, orientation }
+        // Mes navires : { id, nom, taille, cle, pose, x, y, orientation }. pose = false : pas encore sur la grille
+        navires: flotte.map((n) => ({ ...n, cle: `moi-${n.id}`, pose: false, x: 0, y: 0, orientation: 'H' })),
         caisses: [], // caisses posées : { x, y }
         allies, // ce que mes coéquipiers ont déjà validé : { navires, caisses, joueurs }
+        etape: 'navires',
+        choisi: flotte[0]?.id ?? null, // navire qui suit la souris et se pose au clic
+        glisse: null, // navire attrapé : { id, prise, origine, depart, bouge }
+        survole: null, // navire posé sous la souris
+        placeOk: true, // la case visée est-elle libre ?
+        tactile: window.matchMedia('(pointer: coarse)').matches, // écran tactile : on adapte la consigne
+        pret: false, // la scène 3D est chargée
         valide: false,
         envoi: false,
         erreur: null,
+        iconeNavire,
         // Chrono de placement (en ligne) : compte à rebours, puis placement automatique par le serveur
         ...chronoPlacement(chrono),
 
-        /** Index du prochain bateau à poser (null quand tout est posé). */
-        get indexNavire() {
-            return this.navires.length < FLOTTE.length ? this.navires.length : null;
+        get poses() {
+            return this.navires.filter((n) => n.pose);
         },
-        get etape() {
-            if (this.indexNavire !== null) return 'navires';
-            if (this.caisses.length < NB_CAISSES) return 'caisses';
-            return 'termine';
+        get flottePrete() {
+            return this.poses.length === this.navires.length;
         },
-        get caissesRestantes() {
-            return NB_CAISSES - this.caisses.length;
+        get caissesPretes() {
+            return this.caisses.length === NB_CAISSES;
+        },
+        get toutPret() {
+            return this.flottePrete && this.caissesPretes;
+        },
+
+        /* ---------------- Textes : toujours dire quoi faire ---------------- */
+
+        get titre() {
+            if (this.toutPret) return 'Prêt au combat';
+            return this.etape === 'navires' ? 'Place ta flotte' : `Cache tes ${NB_CAISSES} caisses`;
+        },
+        get consigne() {
+            if (this.etape === 'caisses') {
+                return this.caissesPretes ? 'Clique une caisse pour la reprendre.' : 'Clique une case de la grille rose pour y cacher une caisse.';
+            }
+            if (this.glisse?.bouge) return this.placeOk ? 'Relâche pour poser. R pour tourner.' : 'Pas de place ici.';
+            if (this.survole) return 'Clique pour le tourner, glisse pour le déplacer.';
+            if (this.flottePrete) return 'Clique un navire pour le tourner, glisse-le pour le déplacer.';
+            return this.tactile ? 'Choisis un navire, puis touche une case.' : 'Glisse un navire sur ta grille, ou clique une case.';
+        },
+        /** Le gros bouton annonce toujours la prochaine action. */
+        get texteBouton() {
+            if (this.envoi) return 'Envoi…';
+            if (this.toutPret) return 'Au combat !';
+            if (this.etape === 'navires') {
+                const reste = this.navires.length - this.poses.length;
+                return reste ? `Encore ${reste} navire${reste > 1 ? 's' : ''}` : 'Cacher les caisses';
+            }
+            if (!this.flottePrete) return 'Finir la flotte';
+            const reste = NB_CAISSES - this.caisses.length;
+            return `Encore ${reste} caisse${reste > 1 ? 's' : ''}`;
+        },
+        get boutonActif() {
+            if (this.envoi || this.valide || !this.pret) return false;
+            return this.toutPret || (this.etape === 'navires' ? this.flottePrete : !this.flottePrete);
+        },
+        suivant() {
+            if (this.toutPret) return this.valider();
+            this.allerA(this.etape === 'navires' ? 'caisses' : 'navires');
         },
 
         // Appelée automatiquement par Alpine au chargement du composant.
@@ -47,10 +101,22 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
         async init() {
             const module3D = await import('./Scene3D');
             COULEURS = module3D.COULEURS;
-            scene = new module3D.Scene3D(this.$refs.scene, taille);
+            await document.fonts.load('600 56px Archivo').catch(() => {}); // police des lettres A, B, C…
+            const panneauDroit = Boolean(urlAllies); // en ligne : chrono et coéquipiers
+            scene = new module3D.Scene3D(this.$refs.scene, taille, {
+                vue: 'alliee',
+                ecart: 6,
+                plongee: true,
+                // Place prise par les panneaux, en pixels
+                marges: () => (window.innerWidth >= 1280
+                    ? { haut: 112, bas: 76, gauche: 300, droite: panneauDroit ? 300 : 20 }
+                    : { haut: 110, bas: 150, gauche: 12, droite: 12 }),
+            });
             scene.onSurvol = (c) => this.survoler(c);
             scene.onClic = (c) => this.cliquer(c);
-            this.dessinerAllies();
+            scene.onAppui = (c, evenement) => this.attraperSurLaGrille(c, evenement);
+            this.dessiner();
+            this.pret = true;
 
             // Partie en ligne : on écoute les validations des autres joueurs, et le départ de la partie
             // (quand le chrono expire, le serveur place ma flotte au hasard et démarre la partie)
@@ -62,116 +128,287 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
             }
             this.demarrerChronoPlacement();
 
-            // Touche R pour tourner le bateau
+            // Le glisser-déposer se suit sur toute la fenêtre : on peut partir de la liste et finir sur la grille
+            window.addEventListener('pointermove', (e) => this.glisser(e));
+            window.addEventListener('pointerup', () => this.lacher());
+            window.addEventListener('pointercancel', () => this.annulerGlisser());
             window.addEventListener('keydown', (e) => {
                 if (e.key === 'r' || e.key === 'R') this.tourner();
+                if (e.key === 'Escape') this.annulerGlisser();
+            });
+            this.$refs.scene.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                this.tourner();
             });
         },
 
-        /** Cases prises : mes navires + ceux de mes coéquipiers (grille commune en équipe). */
-        casesOccupees() {
-            return new Set(
-                [...this.navires, ...this.allies.navires]
-                    .flatMap((n) => casesDuNavire(n.x, n.y, n.taille, n.orientation))
-                    .map(([x, y]) => `${x},${y}`),
-            );
+        /* ---------------- Outils ---------------- */
+
+        // (pas « navire » : la boucle x-for="navire in navires" cacherait cette fonction)
+        parId(id) {
+            return this.navires.find((n) => n.id === id);
+        },
+        /** Navire que je tiens (attrapé ou choisi dans la liste), ou undefined. */
+        enMain() {
+            return this.parId(this.glisse?.id ?? this.choisi);
+        },
+        /** Cases prises : mes navires posés + ceux de mes coéquipiers (grille commune en équipe). */
+        casesOccupees(sauf = null) {
+            return casesPrises([...this.poses.filter((n) => n.id !== sauf), ...this.allies.navires]);
+        },
+        /** Mon navire posé sur la case c, ou undefined. */
+        navireSur(c) {
+            if (c?.grille !== 'alliee') return undefined;
+            return this.poses.find((n) => casesPrises([n]).has(`${c.x},${c.y}`));
+        },
+        choisirSuivant() {
+            this.choisi = this.navires.find((n) => !n.pose)?.id ?? null;
+        },
+        caisseAlliee(c) {
+            return this.allies.caisses.some((k) => k.x === c.x && k.y === c.y);
+        },
+        maCaisse(c) {
+            return this.caisses.findIndex((k) => k.x === c.x && k.y === c.y);
         },
 
-        /** Navires (couleur bleutée) et caisses de mes coéquipiers. */
-        dessinerAllies() {
-            this.allies.navires.forEach((n) => scene.ajouterNavire('alliee', n.x, n.y, n.taille, n.orientation, false, true));
-            this.allies.caisses.forEach((k) => scene.ajouterCaisse('ennemie', k.x, k.y));
+        /** Change d'étape : la caméra va sur la bonne grille. */
+        allerA(etape) {
+            if (!scene || this.valide) return;
+            this.annulerGlisser();
+            this.viser(null);
+            this.erreur = null;
+            this.survole = null;
+            this.etape = etape;
+            scene.viser(etape === 'navires' ? 'alliee' : 'ennemie');
         },
 
-        /** Un coéquipier vient de valider : on recharge et on redessine tout. */
+        /* ---------------- Dessin ---------------- */
+
+        /** Met la 3D d'accord avec l'état : mes navires posés, ceux des coéquipiers (bleutés), les caisses. */
+        dessiner() {
+            scene.majNavires('alliee', [...this.allies.navires.map((n) => ({ ...n, allie: true })), ...this.poses.map((n) => ({ ...n }))]);
+            this.poses.forEach((n) => scene.poserNavire('alliee', { ...n }));
+            scene.effacerMarqueurs('ennemie');
+            [...this.allies.caisses, ...this.caisses].forEach((k) => scene.ajouterCaisse('ennemie', k.x, k.y));
+        },
+
+        /** Un coéquipier vient de valider : on recharge et on redessine. */
         async rechargerAllies() {
             const { data } = await window.axios.get(urlAllies);
             this.allies = data;
-            scene.viderGrille('alliee');
-            scene.viderGrille('ennemie');
-            this.dessinerAllies();
-            this.navires.forEach((n) => scene.ajouterNavire('alliee', n.x, n.y, n.taille, n.orientation));
-            this.caisses.forEach((k) => scene.ajouterCaisse('ennemie', k.x, k.y));
+            // Il a pu prendre une de mes cases pendant que je plaçais : ce navire ou cette caisse est à reposer
+            const prises = casesPrises(data.navires);
+            const aReposer = this.poses.filter((n) => [...casesPrises([n])].some((c) => prises.has(c)));
+            aReposer.forEach((n) => this.retirer(n));
+            if (aReposer.length) this.erreur = `Un coéquipier a pris cette place : repose ton ${aReposer[0].nom}.`;
+            this.caisses = this.caisses.filter((k) => !this.caisseAlliee(k));
+            this.dessiner();
         },
 
-        survoler(c) {
-            if (!c || this.valide) return scene.surligner('alliee', [], 0);
+        /** Montre le navire tenu au-dessus de la case c, avec ses cases en blanc (libre) ou en rose (pris). */
+        viser(c) {
+            derniereCase = c;
+            const navire = this.enMain();
+            if (!c || !navire || this.valide) {
+                if (navire && !navire.pose) scene.retirerNavire('alliee', navire);
+                return scene.surligner('alliee', [], 0);
+            }
+            const prise = this.glisse?.prise ?? Math.floor((navire.taille - 1) / 2);
+            Object.assign(navire, debutDuNavire(c, navire.taille, navire.orientation, prise, taille));
+            const cases = casesDuNavire(navire.x, navire.y, navire.taille, navire.orientation);
+            this.placeOk = placementValide(cases, taille, this.casesOccupees(navire.id));
+            scene.poserNavire('alliee', { ...navire }, true);
+            scene.surligner('alliee', cases, this.placeOk ? COULEURS.valide : COULEURS.invalide);
+        },
 
-            if (this.etape === 'navires' && c.grille === 'alliee') {
-                const navire = FLOTTE[this.indexNavire];
-                const cases = casesDuNavire(c.x, c.y, navire.taille, this.orientation);
-                const ok = placementValide(cases, taille, this.casesOccupees());
-                scene.surligner('alliee', cases, ok ? COULEURS.valide : COULEURS.invalide);
-            } else if (this.etape === 'caisses' && c.grille === 'ennemie') {
-                scene.surligner('ennemie', [[c.x, c.y]], this.caisseLibre(c) ? COULEURS.caisse : COULEURS.invalide);
-            } else {
-                scene.surligner('alliee', [], 0);
+        /** Pose le navire tenu là où il est montré. Renvoie false si la place est prise. */
+        poser(navire) {
+            if (!this.placeOk) return false;
+            navire.pose = true;
+            scene.poserNavire('alliee', { ...navire });
+            const cases = casesDuNavire(navire.x, navire.y, navire.taille, navire.orientation);
+            scene.animerImpact('alliee', ...cases[Math.floor(navire.taille / 2)], 'pose');
+            scene.surligner('alliee', [], 0);
+            this.choisirSuivant();
+            return true;
+        },
+        retirer(navire) {
+            navire.pose = false;
+            scene.retirerNavire('alliee', navire);
+            scene.surligner('alliee', [], 0);
+            this.choisirSuivant();
+        },
+
+        /* ---------------- Souris sur la grille ---------------- */
+
+        survoler(c) {
+            if (this.valide || this.glisse) return;
+            if (this.etape === 'caisses') {
+                const libre = c?.grille === 'ennemie' && !this.caisseAlliee(c);
+                return scene.surligner('ennemie', libre ? [[c.x, c.y]] : [], COULEURS.caisse);
+            }
+            const dessous = this.navireSur(c);
+            this.survole = dessous?.id ?? null;
+            this.viser(dessous || c?.grille !== 'alliee' ? null : c);
+            if (dessous) {
+                derniereCase = c;
+                scene.surligner('alliee', casesDuNavire(dessous.x, dessous.y, dessous.taille, dessous.orientation), COULEURS.rate);
             }
         },
 
         cliquer(c) {
             if (this.valide) return;
+            this.erreur = null;
+            if (this.etape === 'caisses') return this.cliquerCaisse(c);
+            const navire = this.enMain();
+            if (c.grille !== 'alliee' || !navire) return;
+            this.viser(c); // au doigt, il n'y a pas eu de survol avant le clic
+            if (!this.poser(navire)) this.erreur = 'Pas de place ici : un autre navire occupe ces cases.';
+        },
 
-            if (this.etape === 'navires' && c.grille === 'alliee') {
-                const navire = FLOTTE[this.indexNavire];
-                const cases = casesDuNavire(c.x, c.y, navire.taille, this.orientation);
-                if (!placementValide(cases, taille, this.casesOccupees())) return;
-
-                this.navires.push({ ...navire, x: c.x, y: c.y, orientation: this.orientation });
-                scene.ajouterNavire('alliee', c.x, c.y, navire.taille, this.orientation);
-            } else if (this.etape === 'caisses' && c.grille === 'ennemie' && this.caisseLibre(c)) {
+        cliquerCaisse(c) {
+            if (c.grille !== 'ennemie') return;
+            const deja = this.maCaisse(c);
+            if (deja >= 0) {
+                this.caisses.splice(deja, 1);
+            } else if (this.caisseAlliee(c)) {
+                this.erreur = 'Un coéquipier a déjà caché une caisse ici.';
+            } else if (this.caissesPretes) {
+                this.erreur = `Tes ${NB_CAISSES} caisses sont déjà cachées. Clique une caisse pour la reprendre.`;
+            } else {
                 this.caisses.push({ x: c.x, y: c.y });
-                scene.ajouterCaisse('ennemie', c.x, c.y);
+                scene.animerImpact('ennemie', c.x, c.y, 'pose');
             }
-            this.survoler(c);
+            this.dessiner();
         },
 
-        caisseLibre(c) {
-            return ![...this.caisses, ...this.allies.caisses].some((k) => k.x === c.x && k.y === c.y);
+        /* ---------------- Glisser-déposer ---------------- */
+
+        attraper(navire, prise, evenement) {
+            this.erreur = null;
+            this.viser(null); // range le navire choisi qui suivait la souris
+            this.survole = null;
+            this.glisse = {
+                id: navire.id,
+                prise,
+                origine: navire.pose ? { x: navire.x, y: navire.y, orientation: navire.orientation } : null,
+                depart: { x: evenement.clientX, y: evenement.clientY },
+                bouge: false, // reste false tant que c'est un simple clic
+            };
+        },
+        /** Appui sur une carte de la liste. */
+        attraperDansLaListe(navire, evenement) {
+            if (!scene || this.valide || evenement.button !== 0) return;
+            if (this.etape !== 'navires') this.allerA('navires');
+            this.attraper(navire, Math.floor((navire.taille - 1) / 2), evenement);
+        },
+        /** Appui sur la grille. Renvoie true si un navire est attrapé (la caméra ne tourne pas). */
+        attraperSurLaGrille(c, evenement) {
+            if (this.valide || this.etape !== 'navires') return false;
+            const navire = this.navireSur(c);
+            if (!navire) return false;
+            this.attraper(navire, Math.abs(c.x - navire.x) + Math.abs(c.y - navire.y), evenement);
+            derniereCase = c;
+            return true;
         },
 
+        glisser(evenement) {
+            const g = this.glisse;
+            if (!g) return;
+            if (!g.bouge && Math.hypot(evenement.clientX - g.depart.x, evenement.clientY - g.depart.y) < 6) return;
+            g.bouge = true;
+            this.parId(g.id).pose = false; // en l'air : ses cases sont libres
+            this.viser(scene.caseProche(evenement, 'alliee'));
+        },
+
+        lacher() {
+            const g = this.glisse;
+            if (!g) return;
+            const navire = this.parId(g.id);
+            if (!g.bouge) {
+                this.glisse = null;
+                if (g.origine && derniereCase) this.tournerPose(navire, derniereCase); // clic sur un navire de la grille
+                else if (!navire.pose) this.choisi = navire.id; // clic sur une carte : il suivra la souris
+                return;
+            }
+            if (!derniereCase) this.retirer(navire); // lâché hors de la grille
+            else if (!this.poser(navire)) {
+                this.annulerGlisser();
+                this.erreur = 'Pas de place ici : un autre navire occupe ces cases.';
+            }
+            this.glisse = null;
+        },
+
+        /** Échap, ou lâché sur une place prise : le navire revient où il était. */
+        annulerGlisser() {
+            const g = this.glisse;
+            if (!g) return;
+            this.glisse = null;
+            if (!g.bouge) return;
+            const navire = this.parId(g.id);
+            if (!g.origine) return this.retirer(navire);
+            Object.assign(navire, g.origine, { pose: true });
+            scene.poserNavire('alliee', { ...navire });
+            scene.surligner('alliee', [], 0);
+        },
+
+        /* ---------------- Tourner ---------------- */
+
+        /** Touche R, clic droit ou bouton : tourne le navire tenu, sinon celui sous la souris. */
         tourner() {
-            this.orientation = this.orientation === 'H' ? 'V' : 'H';
+            if (this.valide || this.etape !== 'navires' || !scene) return;
+            if (this.survole && !this.glisse) return this.tournerPose(this.parId(this.survole), derniereCase);
+            const navire = this.enMain();
+            if (!navire || navire.pose) return;
+            navire.orientation = navire.orientation === 'H' ? 'V' : 'H';
+            if (derniereCase) this.viser(derniereCase);
+        },
+        tournerPose(navire, c) {
+            const place = pivoter({ ...navire }, c, taille, this.casesOccupees(navire.id));
+            if (!place) return (this.erreur = 'Pas assez de place pour tourner ici.');
+            this.erreur = null;
+            Object.assign(navire, place);
+            scene.poserNavire('alliee', { ...navire });
+            scene.surligner('alliee', casesDuNavire(navire.x, navire.y, navire.taille, navire.orientation), COULEURS.rate);
         },
 
-        /** Placement aléatoire : la flotte, puis les caisses (en évitant les coéquipiers). */
+        /* ---------------- Boutons ---------------- */
+
+        /** Étape navires : replace toute la flotte (et les caisses qui manquent). Étape caisses : replace les caisses. */
         aleatoire() {
-            this.recommencer();
-            for (const navire of FLOTTE) {
-                let pose = false;
-                while (!pose) {
-                    const orientation = Math.random() < 0.5 ? 'H' : 'V';
-                    const x = Math.floor(Math.random() * taille);
-                    const y = Math.floor(Math.random() * taille);
-                    const cases = casesDuNavire(x, y, navire.taille, orientation);
-                    if (placementValide(cases, taille, this.casesOccupees())) {
-                        this.navires.push({ ...navire, x, y, orientation });
-                        scene.ajouterNavire('alliee', x, y, navire.taille, orientation);
-                        pose = true;
-                    }
+            if (!scene || this.valide) return;
+            this.erreur = null;
+            if (this.etape === 'navires') {
+                this.navires.forEach((n) => (n.pose = false));
+                for (const navire of this.navires) {
+                    do {
+                        Object.assign(navire, { orientation: Math.random() < 0.5 ? 'H' : 'V', x: auHasard(taille), y: auHasard(taille) });
+                    } while (!placementValide(casesDuNavire(navire.x, navire.y, navire.taille, navire.orientation), taille, this.casesOccupees()));
+                    navire.pose = true;
                 }
+                this.choisi = null;
+            } else {
+                this.caisses = [];
             }
-            while (this.caisses.length < NB_CAISSES) {
-                const c = { x: Math.floor(Math.random() * taille), y: Math.floor(Math.random() * taille) };
-                if (this.caisseLibre(c)) {
-                    this.caisses.push(c);
-                    scene.ajouterCaisse('ennemie', c.x, c.y);
-                }
+            while (!this.caissesPretes) {
+                const c = { x: auHasard(taille), y: auHasard(taille) };
+                if (!this.caisseAlliee(c) && this.maCaisse(c) < 0) this.caisses.push(c);
             }
+            this.dessiner();
         },
 
-        recommencer() {
-            this.navires = [];
+        toutRetirer() {
+            if (!scene || this.valide) return;
+            this.navires.forEach((n) => (n.pose = false));
             this.caisses = [];
-            this.valide = false;
-            scene.viderGrille('alliee');
-            scene.viderGrille('ennemie');
-            this.dessinerAllies();
+            this.choisirSuivant();
+            this.dessiner();
+            this.allerA('navires');
         },
 
         /** Envoie le placement au serveur, qui revérifie tout puis lance la partie. */
         async valider() {
-            if (this.etape !== 'termine' || this.envoi) return;
+            if (!this.toutPret || this.envoi) return;
             this.envoi = true;
             this.erreur = null;
 
