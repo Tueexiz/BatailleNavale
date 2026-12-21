@@ -95,12 +95,13 @@ class EtatPartie
                 'placementAuto' => (bool) $moi->effet('placement_auto', false),
             ],
             // Ma flotte : je vois tout
-            'flotte' => $moi->navires()->with('typeBateau', 'exemplaireArme.arme')->orderBy('id')->get()
+            'flotte' => $moi->navires()->with('typeBateau', 'exemplaireArme.arme', 'bateau')->orderBy('id')->get()
                 ->map(fn ($n) => MoteurDeJeu::decrireNavire($n) + [
                     'coule' => $n->est_coule,
+                    'bateau' => $n->bateau?->nom, // acheté à la boutique
                     'arme' => $n->exemplaireArme ? [
                         'nom' => $n->exemplaireArme->arme->nom,
-                        'recharge' => $n->exemplaireArme->arme->recharge_tirs,
+                        'recharge' => $n->rechargeTirs(),
                         'compteur' => $n->compteur_recharge,
                     ] : null,
                 ])->all(),

@@ -26,6 +26,8 @@ class CatalogueSeeder extends Seeder
             $types[$nom] = TypeBateau::create(['nom' => $nom, 'taille' => $taille]);
         }
 
+        $this->call(BateauSeeder::class);
+
         // [nom, description, niveau requis, prix, recharge (tirs), effet, bateau compatible (null = universelle)]
         $armes = [
             ['Salve en croix', 'Touche la case visée et les 4 cases voisines.', 1, 300, 5, 'croix', null],

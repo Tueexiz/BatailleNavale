@@ -8,18 +8,16 @@
         <title>{{ config('app.name', 'Bataille Navale') }}</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600|russo-one:400&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=archivo:400,500,600,700|archivo-black:400&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans text-slate-100 antialiased">
-        <div class="min-h-screen flex flex-col justify-center items-center px-4 py-10">
-            <a href="/" class="flex flex-col items-center gap-3">
-                <x-application-logo class="w-16 h-16 text-radar" />
-                <span class="font-titre text-3xl tracking-[0.15em] uppercase">Bataille Navale</span>
-            </a>
+    <body class="font-sans text-encre antialiased">
+        <x-fond-mer :mot="['BATAILLE', 'NAVALE']" vue="connexion" :a-droite="true" />
 
-            <div class="panneau w-full sm:max-w-md mt-8 px-8 py-7">
+        <div class="min-h-dvh flex flex-col justify-end lg:justify-center px-4 sm:px-6 lg:px-11 pt-[34dvh] lg:pt-10 pb-6 lg:pb-10">
+            <p class="sr-only">Bataille Navale</p>
+            <div class="entree panneau w-full sm:max-w-md px-6 sm:px-9 py-8">
                 {{ $slot }}
             </div>
         </div>

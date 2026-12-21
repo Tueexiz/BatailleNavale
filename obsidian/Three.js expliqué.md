@@ -13,43 +13,86 @@ Retour : [[00 - Accueil]]
 
 Plus :
 - **Lumières** : `AmbientLight` (douce, partout) + `DirectionalLight` (comme le soleil). Sans lumière, un `MeshStandardMaterial` est noir
-- **Group** : regroupe des meshes pour les déplacer ensemble (une grille = 1 groupe de 100 cases)
+- **Group** : regroupe des meshes pour les déplacer ensemble (une grille = 1 groupe : cases, navires, caisses)
 - **Boucle d'animation** : `renderer.setAnimationLoop(fn)` appelle `fn` environ 60 fois par seconde, et on redessine à chaque fois
 - **OrbitControls** : tourner / zoomer à la souris
 
 ## Comment on sait sur quelle case on clique ? → le Raycaster
 1. On convertit la position de la souris en coordonnées de -1 à +1
 2. `raycaster.setFromCamera(souris, camera)` lance un **rayon** depuis la caméra à travers la souris
-3. `raycaster.intersectObjects(cases)` renvoie les objets traversés, du plus proche au plus loin
-4. Les cases d'une grille sont un seul `InstancedMesh` (voir plus bas) : le rayon renvoie le **numéro de l'instance** touchée (`instanceId`), et `x = numéro % taille`, `y = numéro / taille` (arrondi en dessous)
+3. On cherche le **point** où le rayon touche l'eau, en tenant compte de la hauteur des vagues (`pointSurLEau()`)
+4. Une case mesure 1 unité : on **arrondit** le point, et on a la colonne et la ligne
 
-## Grandes grilles (16v16 = 40×40) → `InstancedMesh`
-- Avant : **un `Mesh` par case**. En 1v1, 2 × 100 = 200 objets, ça passe. En 16v16, 2 × 1600 = **3 200 objets**, donc 3 200 « draw calls » (demandes de dessin à la carte graphique) à chaque image : trop lent.
-- Maintenant : **un seul `InstancedMesh` par grille** = la même boîte dessinée 1 600 fois en **un seul** appel. Chaque instance a sa matrice (position, `setMatrixAt`) et sa couleur (`setColorAt`, puis `instanceColor.needsUpdate = true`).
-- Le matériau est **blanc** : la couleur de l'instance est multipliée par celle du matériau.
-- Les marqueurs de tir **partagent** leurs formes et matériaux (créés une seule fois) au lieu d'en créer un par tir.
-- Colonnes au-delà de Z : `nomColonne(26) = "AA"` (même règle côté PHP : `Placement::nomColonne`).
-- Le **brouillard** et la taille de l'océan suivent la taille de la grille, sinon une grille 40×40 disparaissait dans la brume.
-- Mesure (Chromium sans carte graphique, rendu logiciel) : ~8 images/s en 40×40, c'est le pire cas ; sur un vrai PC avec GPU c'est fluide.
+## Le glisser-déposer du placement
+1. **J'appuie** : `attraper()` retient le navire et la case par laquelle je le tiens (`prise`).
+2. **Je bouge** : `Scene3D.caseProche()` lance un rayon sur la surface de l'eau et donne la case la plus proche. `debutDuNavire()` garde le navire entier dans la grille. `placementValide()` décide de la couleur : blanc = libre, rose = pris.
+3. **Je lâche** : place libre, il est posé ; place prise, il revient où il était ; hors de la grille, il est retiré.
+
+- Un simple clic (moins de 6 pixels de mouvement) sur un navire posé le fait **tourner** (`pivoter()`).
+- L'appui est écouté en phase de **capture** : on passe avant `OrbitControls`, sinon la caméra tournerait en même temps.
+- Le navire glisse en douceur : à chaque image il parcourt une part du chemin restant (`lerp`).
+- Le serveur **revérifie tout** à la validation : ces couleurs ne sont qu'une aide.
+
+## La grille est peinte dans la mer (marche de 10×10 à 40×40)
+- Un `Mesh` par case ferait 3 200 objets en 16v16 : 3 200 demandes de dessin (« draw calls ») par image, trop lent.
+- Ici, **aucun objet par case** : c'est la mer qui porte les deux grilles. La couleur des cases est dans une petite image de N×N pixels (`DataTexture`) : **1 pixel = 1 case**. Colorer une case = changer un pixel.
+- Le **shader** de la mer (programme qui tourne sur la carte graphique) lit ce pixel et trace les lignes : la grille est peinte **dans l'eau**, elle suit donc les vagues.
+- Les pions (raté, touché…) sont des `InstancedMesh` : la même forme dessinée N fois en **un** appel.
+- Mesure (avant la mer à vagues) sur une RTX 3070 Ti, en 16v16 avec 80 navires : **2,9 ms** par image (il faut moins de 16 ms pour 60 images/s).
+
+## Les navires : de Blender au navigateur
+1. `scripts/blender/*.py` : chaque navire est **construit par un script Python** dans Blender (coque, tourelles, mâts). `tout.sh` les refait tous.
+2. Export en **.glb** (le format 3D du web), compressé avec **Draco**, dans `public/modeles/`
+3. `GLTFLoader` + `DRACOLoader` le chargent dans Three.js
+- Le fichier n'est téléchargé qu'**une fois**, puis **cloné** : les copies partagent la même géométrie.
+- Grandes parties (plus de 14 cases) : modèles `-leger`, sans ombres.
+- Les pièces nommées `Tourelle_…` et `Radar_…` sont retrouvées par leur nom et tournent.
+
+## La mer (`Mer.js`)
+- Un grand plan dont un **shader** déplace les points : 4 vagues ajoutées, puis le reflet du ciel et du soleil, l'écume autour des navires.
+- **La même formule existe deux fois** : dans le shader (dessiner l'eau) et en JavaScript (`hauteurEau(x, z, temps)`). C'est ce qui permet aux navires de flotter vraiment : on lit la hauteur de l'eau à l'avant, à l'arrière et sur les côtés, et on incline le navire pareil.
+- Le ciel sert aussi d'éclairage (`PMREMGenerator`) : le métal des navires reflète le ciel.
+
+## L'accueil : le titre planté dans la mer (`FlotteEnMer.js`, `Lettres.js`)
+- Les lettres viennent d'une **police** : `TTFLoader` lit le fichier, `TextGeometry` lui donne de l'épaisseur.
+- Survoler un mode (souris ou clavier) fait couler le mot et surgir le nouveau. **GSAP** anime la hauteur des lettres et les 6 nombres de la caméra (où elle est, ce qu'elle regarde).
+- « Jouer » : les lettres coulent, la caméra décolle, puis on change de page.
+- Même scène pour la connexion, la victoire et la défaite (`coulee: true` : épaves en feu).
+- `resources/js/interface/fondMer.js` relie la scène aux pages. Three.js n'est téléchargé que sur les pages qui en ont besoin (`import()`). Sans 3D, on voit le fond bleu pastel et tout le menu marche.
+
+## Boutique et règles (`vitrine()` dans `fondMer.js`)
+- Même scène que l'accueil. Chaque chapitre a un mot et une vue de caméra ; le composant Blade `<x-vitrine>` fait le menu.
+- Le chapitre est noté dans l'adresse (`/boutique#arme-2`) : après un achat, on revient au même endroit.
+
+## Une caméra sans saccade (`Scene3D.js`, `Flotte3D.js`)
+- La souris déplace un **guide** invisible, limité tout de suite ; la vraie caméra le suit en douceur. Avant, l'élan s'accumulait contre la limite du bas et il fallait l'annuler avant de remonter.
+- La part de chemin parcourue dépend du temps écoulé : `1 - exp(-delta × 18)`. Même douceur à 60 ou 320 images par seconde.
+- Three.js n'envoie un objet à la carte graphique que la première fois qu'on le **voit**. Les navires sont donc dessinés une fois hors de l'écran, dès leur chargement.
 
 ## Notre découpage (`resources/js/jeu/`)
 | Fichier | Rôle |
 |---|---|
-| `Scene3D.js` | **Affichage seulement** : grilles, bateaux, caisses, souris → case |
+| `Scene3D.js` | **Affichage seulement** : grilles, caméra, souris → case, objets posés |
+| `Mer.js` | Ciel, mer, grilles peintes dans l'eau, lumière d'ambiance |
+| `Lettres.js` | Le mot géant en 3D planté dans la mer |
+| `FlotteEnMer.js` | Décor de l'accueil, de la connexion et des écrans de fin (rien à cliquer) |
+| `Flotte3D.js` | Chargement des navires, houle, radars, naufrage |
+| `Effets3D.js` | Obus, gerbes d'eau, explosions, fumée (particules) |
+| `modeles.js` | Quel fichier pour quel navire (sans Three.js, utilisable par l'interface) |
 | `reglesPlacement.js` | **Règles seulement**, sans 3D : cases d'un bateau, dépassement, superposition |
-| `placement.js` | **Chef d'orchestre** du placement : composant Alpine qui relie les boutons, les règles et la 3D |
+| `placement.js` | **Chef d'orchestre** du placement : relie les boutons, les règles et la 3D |
 | `partie.js` | **Chef d'orchestre** de la bataille : envoie le tir, anime les événements, redessine depuis l'état ; en ligne, écoute aussi les tirs des autres (→ [[Salon et multijoueur]]) |
 | `attente.js` | Écran d'attente en ligne : se débloque quand tout le monde a placé |
 
 Pourquoi séparer ? On peut expliquer et tester les règles sans parler de 3D, et le serveur refera les mêmes vérifications (**on ne fait jamais confiance au navigateur**).
 
 ## Détails utiles
-- Un bateau = un `Group` avec une coque et un pont (2 `BoxGeometry`). Vertical = `rotation.y = 90°`
-- Effet de houle : `position.y = 0.25 + sin(temps) × 0.04`
-- La scène est gardée **hors** de l'état Alpine (sinon Alpine rendrait réactifs des milliers d'objets 3D, ce qui est lent)
-- **Marqueurs** de tir : petit cylindre blanc (raté), sphère rouge (touché), cylindre doré (caisse), anneau (case révélée)
-- **Impact** : une sphère qui grossit et devient transparente en 0,7 s (gérée dans la boucle d'animation)
-- **Coordonnées A–J / 1–10** : des `Sprite` (toujours face à la caméra) avec une texture dessinée dans un `<canvas>`
-- **Cadrage automatique** : à chaque redimensionnement, on calcule la distance de la caméra pour que les 2 grilles tiennent, avec l'angle de vue (`tan(angle / 2) = demi-largeur / distance`). Vérifié de 10×10 à 40×40 (marge ×1,1 pour la perspective)
-- **Navires des coéquipiers** (mode équipe) : même forme, couleur bleue (`COULEURS.navireAllie`)
+- Vertical = `rotation.y = 90°`. Houle : le navire lit la hauteur de l'eau sous lui (`hauteurEau()`).
+- **Naufrage** : pendant 4,5 s, le navire noircit, se couche et s'enfonce ; l'épave reste visible.
+- **Obus** : trajectoire en cloche, puis gerbe (raté) ou explosion (touché).
+- La scène est gardée **hors** de l'état Alpine (sinon Alpine rendrait réactifs des milliers d'objets 3D, ce qui est lent).
+- **Coordonnées A–J / 1–10** : des `Sprite` (toujours face à la caméra) avec une texture dessinée dans un `<canvas>`. Après Z : `nomColonne(26) = "AA"` (même règle côté PHP : `Placement::nomColonne`).
+- **Cadrage automatique** : on cherche par **dichotomie** la distance de caméra la plus courte où la grille tient dans la zone libre, entre les panneaux.
+- **Qualité automatique** : sous 32 images/s, on baisse la résolution, puis on coupe les ombres.
+- **Accessibilité** : si le système demande moins d'animations (`prefers-reduced-motion`), la houle et la mer s'arrêtent.
 - `THREE.Timer` remplace `THREE.Clock` (déprécié dans Three r187)

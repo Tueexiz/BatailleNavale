@@ -56,6 +56,7 @@ Route::middleware('auth')->group(function () {
     // Boutique (maquette 04)
     Route::get('/boutique', [BoutiqueController::class, 'index'])->name('boutique');
     Route::post('/boutique/{arme}/acheter', [BoutiqueController::class, 'acheter'])->name('boutique.acheter');
+    Route::post('/boutique/bateaux/{bateau}/acheter', [BoutiqueController::class, 'acheterBateau'])->name('boutique.bateau');
 
     // Profil, inventaire et amis (maquette 05)
     Route::get('/profil', [ProfilController::class, 'index'])->name('profil');

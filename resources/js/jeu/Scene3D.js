@@ -8,21 +8,23 @@
  *   2. la caméra   (PerspectiveCamera)    → l'œil qui regarde la scène
  *   3. le renderer (WebGLRenderer)        → dessine la scène dans un <canvas>
  *   4. les meshes  (Mesh = forme + matériau) → les objets visibles
+ *
+ * Le reste est découpé en petits fichiers :
+ *   Mer.js (ciel, vagues et grilles peintes dans l'eau), Flotte3D.js (navires), Effets3D.js (explosions, fumée).
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DIRECTION_SOLEIL, Mer, hauteurEau } from './Mer';
+import { Navire3D, poserModele } from './Flotte3D';
+import { Effets3D } from './Effets3D';
 
 export const COULEURS = {
-    eau: 0x14466e,
-    eauSurvol: 0x1f6aa0,
-    valide: 0x3ee0c5,
-    invalide: 0xff5a4e,
-    navire: 0x8a9bb0,
-    navireAllie: 0x3f6fb5, // navires des coéquipiers (mode équipe)
-    caisse: 0xf5c24c,
-    coule: 0x3a2328,
-    rate: 0xdfe8f2,
-    touche: 0xff5a4e,
+    valide: 0xf3efe6,
+    invalide: 0xe6267f,
+    caisse: 0xa9d3df,
+    rate: 0xf3efe6,
+    touche: 0xe6267f,
+    brouille: 0x0b2f3d,
 };
 
 export const LETTRES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -32,137 +34,163 @@ export function nomColonne(x) {
     return x < 26 ? LETTRES[x] : LETTRES[Math.floor(x / 26) - 1] + LETTRES[x % 26];
 }
 
+/** Le joueur a demandé moins d'animations dans son système (accessibilité) ? */
+const CALME = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Couleur de fond d'une case selon ce qu'on en sait : [couleur, opacité]. */
+const FONDS = {
+    rate: [COULEURS.rate, 0.22],
+    touche: [COULEURS.touche, 0.62],
+    coule: [0x5e0a32, 0.85],
+    caisse: [COULEURS.caisse, 0.5],
+    brouille: [COULEURS.brouille, 0.75],
+    revele_occupe: [COULEURS.touche, 0.25],
+    revele_vide: [COULEURS.valide, 0.2],
+};
+
+/* Pions posés sur les cases : formes et matériaux créés UNE fois et partagés. */
+const PIONS = {
+    rate: { forme: new THREE.SphereGeometry(0.11, 16, 12), matiere: new THREE.MeshStandardMaterial({ color: COULEURS.rate, roughness: 0.4 }), hauteur: 0.05 },
+    touche: { forme: new THREE.OctahedronGeometry(0.15), matiere: new THREE.MeshStandardMaterial({ color: COULEURS.touche, emissive: 0xd81b74, emissiveIntensity: 0.9 }), hauteur: 0.5 },
+    revele_occupe: { forme: new THREE.TorusGeometry(0.27, 0.035, 8, 32).rotateX(Math.PI / 2), matiere: new THREE.MeshBasicMaterial({ color: COULEURS.touche }), hauteur: 0.05 },
+    revele_vide: { forme: new THREE.TorusGeometry(0.2, 0.02, 8, 32).rotateX(Math.PI / 2), matiere: new THREE.MeshBasicMaterial({ color: COULEURS.valide }), hauteur: 0.05 },
+};
+
 /**
  * Une grille de N×N cases. C'est un THREE.Group : on la déplace d'un bloc.
  *
- * Les cases sont UN SEUL InstancedMesh : la même boîte dessinée N×N fois en un
- * seul appel à la carte graphique (un "draw call"). Avec un Mesh par case,
- * une grille 40×40 (16v16) ferait 1600 objets par grille : trop lent.
- * Chaque "instance" a sa position (matrice) et sa couleur (setColorAt).
+ * Les cases ne sont pas des objets : Mer.js les peint dans l'eau. Leur couleur vient
+ * d'une minuscule image de N×N pixels : 1 pixel = 1 case. Colorer une case = changer
+ * un pixel. Une grille 40×40 (16v16) coûte donc le même prix qu'une grille 10×10.
  */
 class Grille3D extends THREE.Group {
     constructor(nom, taille) {
         super();
         this.nom = nom; // 'alliee' ou 'ennemie'
         this.taille = taille;
+        this.fonds = new Map(); // "x,y" → type de fond (rate, touche...)
+        this.pixels = new Uint8Array(taille * taille * 4);
+        this.image = new THREE.DataTexture(this.pixels, taille, taille);
+        this.image.colorSpace = THREE.SRGBColorSpace;
 
-        const forme = new THREE.BoxGeometry(0.94, 0.12, 0.94);
-        // Matériau blanc : la couleur de chaque instance est multipliée par celle du matériau
-        const materiau = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
-        this.cases = new THREE.InstancedMesh(forme, materiau, taille * taille);
-        this.cases.userData.grille = nom; // pour savoir sur quelle grille on a cliqué
-
-        const position = new THREE.Matrix4();
-        for (let y = 0; y < taille; y++) {
-            for (let x = 0; x < taille; x++) {
-                position.setPosition(x, 0, y); // x = colonne, z = ligne
-                this.cases.setMatrixAt(this.indice(x, y), position);
-            }
+        // Pions : un InstancedMesh par type = le même objet dessiné N×N fois en un seul appel
+        this.pions = {};
+        for (const [type, { forme, matiere }] of Object.entries(PIONS)) {
+            const pions = new THREE.InstancedMesh(forme, matiere, taille * taille);
+            pions.count = 0;
+            pions.frustumCulled = false;
+            pions.lieux = []; // les cases de ces pions
+            this.pions[type] = pions;
+            this.add(pions);
         }
         this.reinitialiserCouleurs();
-        this.add(this.cases);
     }
 
-    /** Numéro de l'instance de la case (x, y) : ligne par ligne. */
-    indice(x, y) {
-        return y * this.taille + x;
-    }
-
-    /** L'inverse : numéro d'instance (donné par le Raycaster) → { grille, x, y }. */
-    caseDepuisIndice(indice) {
-        return { grille: this.nom, x: indice % this.taille, y: Math.floor(indice / this.taille) };
-    }
-
-    colorer(x, y, couleur) {
+    peindre(x, y, couleur, opacite) {
         if (x < 0 || y < 0 || x >= this.taille || y >= this.taille) return;
-        this.cases.setColorAt(this.indice(x, y), new THREE.Color(couleur));
-        this.cases.instanceColor.needsUpdate = true; // prévenir Three.js que les couleurs ont changé
+        this.pixels.set([(couleur >> 16) & 255, (couleur >> 8) & 255, couleur & 255, opacite * 255], (y * this.taille + x) * 4);
+        this.image.needsUpdate = true; // prévenir Three.js que l'image a changé
     }
 
-    /** Remet toutes les cases en couleur "eau". */
+    /** Efface l'aperçu de la souris : chaque case reprend la couleur de son état. */
     reinitialiserCouleurs() {
-        const eau = new THREE.Color(COULEURS.eau);
-        for (let i = 0; i < this.taille * this.taille; i++) this.cases.setColorAt(i, eau);
-        this.cases.instanceColor.needsUpdate = true;
+        this.pixels.fill(0);
+        this.fonds.forEach((type, cle) => this.peindre(...cle.split(',').map(Number), ...FONDS[type]));
+        this.image.needsUpdate = true;
+    }
+
+    poserPion(type, x, y) {
+        const pions = this.pions[type];
+        if (!pions || pions.count >= this.taille * this.taille) return;
+        pions.lieux[pions.count++] = [x, y];
+    }
+
+    /** À chaque image : les pions montent et descendent avec l'eau. */
+    flotter(temps) {
+        const matrice = new THREE.Matrix4();
+        for (const [type, pions] of Object.entries(this.pions)) {
+            for (let i = 0; i < pions.count; i++) {
+                const [x, y] = pions.lieux[i];
+                const eau = hauteurEau(this.position.x + x, this.position.z + y, temps);
+                pions.setMatrixAt(i, matrice.setPosition(x, PIONS[type].hauteur + eau, y));
+            }
+            if (pions.count) pions.instanceMatrix.needsUpdate = true;
+        }
+    }
+
+    effacerMarqueurs() {
+        this.fonds.clear();
+        Object.values(this.pions).forEach((p) => (p.count = 0));
+        this.reinitialiserCouleurs();
     }
 }
-
-/* Formes et matériaux des marqueurs de tir : créés UNE fois et partagés par tous les marqueurs
-   (une grande partie en équipe peut en compter des centaines). */
-const FORMES = {
-    anneau: new THREE.RingGeometry(0.25, 0.42, 24),
-    boule: new THREE.SphereGeometry(0.2, 16, 12),
-    pion: new THREE.CylinderGeometry(0.12, 0.12, 0.35, 12),
-};
-const MATERIAUX = {
-    revele_occupe: new THREE.MeshBasicMaterial({ color: COULEURS.touche, side: THREE.DoubleSide }),
-    revele_vide: new THREE.MeshBasicMaterial({ color: COULEURS.valide, side: THREE.DoubleSide }),
-    touche: new THREE.MeshStandardMaterial({ color: COULEURS.touche, emissive: 0x991a12 }),
-    caisse: new THREE.MeshStandardMaterial({ color: COULEURS.caisse }),
-    rate: new THREE.MeshStandardMaterial({ color: COULEURS.rate }),
-};
 
 export class Scene3D {
     /**
      * @param {HTMLElement} conteneur  la <div> où placer le canvas
      * @param {number} taille          taille des grilles (10 en 1v1, jusqu'à 40 en 16v16)
+     * @param {object} options
+     *   vue    : 'ensemble' (les deux grilles), 'alliee' ou 'ennemie'
+     *   ecart  : espace entre les deux grilles
+     *   plongee : regarder ma grille de plus haut (placement : on voit mieux les cases)
+     *   marges : fonction → { haut, bas, gauche, droite } en pixels, cachés par l'interface
      */
-    constructor(conteneur, taille = 10) {
+    constructor(conteneur, taille = 10, { vue = 'ensemble', ecart = 3, plongee = false, marges = () => ({}) } = {}) {
         this.conteneur = conteneur;
         this.taille = taille;
-        this.objets = { alliee: [], ennemie: [] }; // bateaux / caisses posés, pour pouvoir les retirer
-        this.marqueurs = { alliee: [], ennemie: [] }; // pions de tir (raté, touché...)
-        this.animations = []; // impacts en cours d'animation
+        this.marges = marges;
+        this.plongee = plongee;
+        this.vue = vue;
+        this.leger = taille > 14; // grandes parties : modèles simplifiés, pas d'ombres
+        this.navires = { alliee: new Map(), ennemie: new Map() };
+        this.caisses = { alliee: [], ennemie: [] };
+        this.textes = { alliee: [], ennemie: [] }; // les « ? » du brouillage radar
+        this.apercu = ''; // cases surlignées en ce moment
 
         // 1. La scène
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x07111f);
-        this.scene.fog = new THREE.Fog(0x07111f, 25, 60);
 
-        // 2. La caméra : 45° d'angle de vue, en hauteur et en biais, qui regarde le centre.
-        //    Sa distance est calculée dans #redimensionner() pour que les 2 grilles tiennent à l'écran.
-        this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
-        this.directionCamera = new THREE.Vector3(0, 1, 0.85).normalize();
+        // 2. La caméra (sa position est calculée par #cadrer)
+        this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 5000);
 
         // 3. Le renderer
-        this.renderer = new THREE.WebGLRenderer({ antialias: true });
-        this.renderer.setPixelRatio(window.devicePixelRatio);
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping; // lumière façon cinéma
+        this.renderer.shadowMap.enabled = !this.leger;
         conteneur.appendChild(this.renderer.domElement);
 
-        // Contrôles souris : tourner autour du plateau (sans passer dessous)
-        this.controles = new OrbitControls(this.camera, this.renderer.domElement);
+        // Contrôles souris : tourner autour du plateau (sans passer sous l'eau).
+        // La souris déplace un « guide » invisible ; la vraie caméra le suit en douceur (#suivreGuide).
+        // L'inertie d'OrbitControls (enableDamping) restait collée à la limite du bas avant de remonter.
+        this.guide = this.camera.clone();
+        this.controles = new OrbitControls(this.guide, this.renderer.domElement);
         this.controles.enablePan = false;
-        this.controles.maxPolarAngle = Math.PI / 2.4;
-        this.controles.minDistance = 8;
-        this.controles.maxDistance = 40;
+        this.controles.maxPolarAngle = 1.4;
+        this.controles.minDistance = 4;
 
-        // Lumières : une ambiante (douce partout) + une directionnelle (comme le soleil)
-        this.scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-        const soleil = new THREE.DirectionalLight(0xffffff, 2);
-        soleil.position.set(5, 15, 8);
-        this.scene.add(soleil);
-
-        // L'océan sous les grilles (plus grand pour les grandes grilles)
-        const tailleOcean = Math.max(200, taille * 10);
-        const ocean = new THREE.Mesh(
-            new THREE.PlaneGeometry(tailleOcean, tailleOcean),
-            new THREE.MeshStandardMaterial({ color: 0x0a2440, roughness: 0.8 }),
-        );
-        ocean.rotation.x = -Math.PI / 2; // un plan est vertical par défaut : on le couche
-        ocean.position.y = -0.1;
-        this.scene.add(ocean);
+        this.temps = 4; // l'heure de la mer (figée si le joueur a demandé moins d'animations)
+        this.mer = new Mer(this.scene, this.renderer, {
+            maxNavires: Math.min(80, taille * 2 + 2),
+            portee: Math.max(30, taille * 1.7),
+            finesse: taille * 1.6,
+        });
+        this.effets = new Effets3D(this.scene);
+        this.#installerSoleil();
 
         // 4. Les deux grilles, côte à côte (alliée à gauche, ennemie à droite)
-        const ecart = taille / 2 + 1.5;
-        this.grilles = {
-            alliee: new Grille3D('alliee', taille),
-            ennemie: new Grille3D('ennemie', taille),
-        };
-        this.grilles.alliee.position.set(-ecart - taille / 2 + 0.5, 0, -taille / 2 + 0.5);
-        this.grilles.ennemie.position.set(ecart - taille / 2 + 0.5, 0, -taille / 2 + 0.5);
+        this.grilles = { alliee: new Grille3D('alliee', taille), ennemie: new Grille3D('ennemie', taille) };
+        this.grilles.alliee.position.set(-ecart / 2 - taille + 0.5, 0, -taille / 2 + 0.5);
+        this.grilles.ennemie.position.set(ecart / 2 + 0.5, 0, -taille / 2 + 0.5);
         this.scene.add(this.grilles.alliee, this.grilles.ennemie);
-        this.#ajouterCoordonnees(this.grilles.alliee);
-        this.#ajouterCoordonnees(this.grilles.ennemie);
+        const { grilles, traits, casesA, casesB } = this.mer.uniforms;
+        Object.values(this.grilles).forEach(({ position }, i) => grilles.value[i].set(position.x - 0.5, position.z - 0.5, taille, 1));
+        traits.value[0].set('#f3efe6'); // ma grille : blanc cassé
+        traits.value[1].set('#ff9ac6'); // grille ennemie : rose clair
+        casesA.value = this.grilles.alliee.image;
+        casesB.value = this.grilles.ennemie.image;
+        this.#ajouterCoordonnees(this.grilles.alliee, '#f3efe6');
+        this.#ajouterCoordonnees(this.grilles.ennemie, '#ffc4de');
 
         this.#installerSouris();
         this.#redimensionner();
@@ -170,37 +198,85 @@ export class Scene3D {
 
         // Boucle d'animation : appelée ~60 fois par seconde
         this.horloge = new THREE.Timer();
+        this.mesure = { images: 0, duree: 0, niveau: 0 };
         this.renderer.setAnimationLoop((temps) => this.#animer(temps));
+    }
+
+    #installerSoleil() {
+        this.soleil = new THREE.DirectionalLight(0xfff0dc, 3);
+        this.soleil.castShadow = true;
+        this.soleil.shadow.mapSize.set(2048, 2048);
+        this.soleil.shadow.normalBias = 0.02;
+        // La zone ombrée suit la grille regardée
+        const demi = this.taille * 0.8;
+        Object.assign(this.soleil.shadow.camera, { left: -demi, right: demi, top: demi, bottom: -demi, near: 1, far: 90 });
+        this.scene.add(this.soleil, this.soleil.target);
     }
 
     /* ------------------------------------------------------------------
      * Souris → case : le Raycaster lance un "rayon" depuis la caméra à travers
-     * la position de la souris et renvoie les objets 3D qu'il traverse.
+     * la position de la souris et donne le point touché sur l'eau.
+     * Les cases mesurent 1 unité : arrondir ce point donne la case.
      * ------------------------------------------------------------------ */
     #installerSouris() {
         const raycaster = new THREE.Raycaster();
         const souris = new THREE.Vector2();
-        const toutesLesCases = [this.grilles.alliee.cases, this.grilles.ennemie.cases];
+        const canvas = this.renderer.domElement;
 
-        const caseSousLaSouris = (evenement) => {
-            const rect = this.renderer.domElement.getBoundingClientRect();
+        const lancerRayon = (evenement) => {
+            const rect = canvas.getBoundingClientRect();
             // Coordonnées normalisées : de -1 à +1 sur chaque axe
             souris.x = ((evenement.clientX - rect.left) / rect.width) * 2 - 1;
             souris.y = -((evenement.clientY - rect.top) / rect.height) * 2 + 1;
             raycaster.setFromCamera(souris, this.camera);
-            const touche = raycaster.intersectObjects(toutesLesCases, false)[0];
-            if (!touche) return null;
-            // Sur un InstancedMesh, le rayon nous donne le numéro de l'instance (= de la case)
-            return this.grilles[touche.object.userData.grille].caseDepuisIndice(touche.instanceId); // { grille, x, y }
+        };
+        const borner = (v) => THREE.MathUtils.clamp(Math.round(v), 0, this.taille - 1);
+
+        /** Point de l'eau sous la souris. L'eau n'est pas plate : on vise à 0, puis à la hauteur trouvée là. */
+        const eau = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const pointSurLEau = (evenement) => {
+            lancerRayon(evenement);
+            eau.constant = 0;
+            const point = raycaster.ray.intersectPlane(eau, new THREE.Vector3());
+            if (!point) return null;
+            eau.constant = -hauteurEau(point.x, point.z, this.temps);
+            return raycaster.ray.intersectPlane(eau, point);
+        };
+        /** Case du point sur cette grille, ou null s'il est à plus de `tolerance` cases du bord. */
+        const caseDe = (point, grille, tolerance = 0) => {
+            const [x, y] = [point.x - grille.position.x, point.z - grille.position.z];
+            const dehors = (v) => v < -0.5 - tolerance || v > this.taille - 0.5 + tolerance;
+            return dehors(x) || dehors(y) ? null : { grille: grille.nom, x: borner(x), y: borner(y) };
         };
 
-        this.renderer.domElement.addEventListener('pointermove', (e) => this.onSurvol?.(caseSousLaSouris(e)));
+        const caseSousLaSouris = (evenement) => {
+            const point = pointSurLEau(evenement);
+            return point && (caseDe(point, this.grilles.alliee) ?? caseDe(point, this.grilles.ennemie));
+        };
+
+        // Glisser-déposer : la case la plus proche, même si la souris dépasse un peu de la grille.
+        // Renvoie null trop loin de la grille, ou quand la souris est sur un panneau.
+        this.caseProche = (evenement, nomGrille, tolerance = 1.5) => {
+            if (document.elementFromPoint(evenement.clientX, evenement.clientY) !== canvas) return null;
+            const point = pointSurLEau(evenement);
+            return point && caseDe(point, this.grilles[nomGrille], tolerance);
+        };
+
+        canvas.addEventListener('pointermove', (e) => this.onSurvol?.(caseSousLaSouris(e)));
+        canvas.addEventListener('pointerleave', () => this.onSurvol?.(null));
 
         // On distingue un "clic" d'un "glisser" (pour tourner la caméra)
         let depart = null;
-        this.renderer.domElement.addEventListener('pointerdown', (e) => (depart = { x: e.clientX, y: e.clientY }));
-        this.renderer.domElement.addEventListener('pointerup', (e) => {
-            if (depart && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < 5) {
+        // onAppui renvoie true si l'appui attrape un navire : alors la caméra ne doit pas tourner.
+        // `true` (capture) sur le conteneur : on passe AVANT OrbitControls, qui écoute le canvas.
+        this.conteneur.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !this.onAppui?.(caseSousLaSouris(e), e)) return;
+            e.stopPropagation();
+            depart = null;
+        }, true);
+        canvas.addEventListener('pointerdown', (e) => (depart = e.button === 0 ? { x: e.clientX, y: e.clientY } : null));
+        canvas.addEventListener('pointerup', (e) => {
+            if (depart && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < 6) {
                 const caseCliquee = caseSousLaSouris(e);
                 if (caseCliquee) this.onClic?.(caseCliquee);
             }
@@ -209,183 +285,344 @@ export class Scene3D {
     }
 
     /** Lettres (colonnes) et chiffres (lignes) autour d'une grille, comme au vrai jeu. */
-    #ajouterCoordonnees(grille) {
+    #ajouterCoordonnees(grille, couleur) {
         for (let i = 0; i < this.taille; i++) {
-            const lettre = creerTexte(nomColonne(i));
-            lettre.position.set(i, 0.1, -1);
-            const chiffre = creerTexte(String(i + 1));
-            chiffre.position.set(-1, 0.1, i);
+            const lettre = creerTexte(nomColonne(i), couleur);
+            lettre.position.set(i, 0.05, -0.95);
+            const chiffre = creerTexte(String(i + 1), couleur);
+            chiffre.position.set(-0.95, 0.05, i);
             grille.add(lettre, chiffre);
         }
     }
 
+    /* ------------------------------ Caméra ------------------------------ */
+
+    /**
+     * Où placer la caméra pour que la vue demandée tienne dans la zone libre de l'écran ?
+     * On essaie plusieurs distances (dichotomie) et on garde la plus courte où la grille,
+     * projetée à l'écran, n'est ni trop large ni trop haute. Puis on décale l'image pour la centrer.
+     */
+    #cadrer(vue) {
+        const { clientWidth: largeur, clientHeight: hauteur } = this.conteneur;
+        const { haut = 20, bas = 20, gauche = 20, droite = 20 } = this.marges();
+
+        const noms = vue === 'ensemble' ? ['alliee', 'ennemie'] : [vue];
+        const coins = noms.flatMap((nom) => {
+            const { x, z } = this.grilles[nom].position;
+            return [[-1.4, -1.4], [this.taille - 0.5, -1.4], [-1.4, this.taille - 0.5], [this.taille - 0.5, this.taille - 0.5]]
+                .map(([dx, dz]) => new THREE.Vector3(x + dx, 0, z + dz));
+        });
+        const cible = new THREE.Box3().setFromPoints(coins).getCenter(new THREE.Vector3());
+        // Ma flotte : vue de biais, plus spectaculaire. Grille ennemie : vue plus haute, pour viser.
+        const direction = { alliee: this.plongee ? [-0.12, 1, 0.66] : [-0.3, 0.72, 0.8], ennemie: [0, 1, 0.62], ensemble: [0, 1, 0.8] }[vue];
+        const recul = new THREE.Vector3(...direction).normalize();
+
+        const essai = this.camera.clone();
+        const limiteX = (largeur - gauche - droite) / largeur;
+        const limiteY = (hauteur - haut - bas) / hauteur;
+        essai.clearViewOffset();
+        let [min, max] = [2, this.taille * 12];
+        let centre = { x: 0, y: 0 };
+        for (let i = 0; i < 24; i++) {
+            const distance = (min + max) / 2;
+            essai.position.copy(cible).addScaledVector(recul, distance);
+            essai.lookAt(cible);
+            essai.updateMatrixWorld();
+            const points = coins.map((coin) => coin.clone().project(essai)); // position à l'écran, de -1 à +1
+            const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+            const tient = Math.max(...xs) - Math.min(...xs) < 2 * limiteX && Math.max(...ys) - Math.min(...ys) < 2 * limiteY;
+            if (tient) {
+                max = distance;
+                centre = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 };
+            } else min = distance;
+        }
+        // Décalage de l'image en pixels : centre de la grille → centre de la zone libre (entre les panneaux)
+        const decalage = new THREE.Vector2((centre.x * largeur + droite - gauche) / 2, (-centre.y * hauteur + bas - haut) / 2);
+        return { cible, position: cible.clone().addScaledVector(recul, max), distance: max, decalage };
+    }
+
+    /** Déplace la caméra vers 'alliee', 'ennemie' ou 'ensemble'. Promesse tenue à l'arrivée. */
+    async viser(vue) {
+        if (vue === this.vue && !this.deplacement) return;
+        this.vue = vue;
+        const arrivee = this.#cadrer(vue);
+        this.#placerSoleil(arrivee.cible);
+        if (CALME) return this.#placerCamera(arrivee);
+
+        const depart = { position: this.camera.position.clone(), cible: this.controles.target.clone(), decalage: this.decalage.clone() };
+        const numero = (this.deplacement = Symbol()); // un nouveau déplacement annule l'ancien
+        this.controles.enabled = false;
+        await this.effets.jouer(1.1, (p) => {
+            if (this.deplacement !== numero) return;
+            const t = THREE.MathUtils.smootherstep(p, 0, 1);
+            this.camera.position.lerpVectors(depart.position, arrivee.position, t);
+            this.controles.target.lerpVectors(depart.cible, arrivee.cible, t);
+            this.camera.lookAt(this.controles.target);
+            this.#decaler(new THREE.Vector2().lerpVectors(depart.decalage, arrivee.decalage, t));
+        });
+        if (this.deplacement === numero) this.#placerCamera(arrivee);
+    }
+
+    #decaler(decalage) {
+        this.decalage = decalage;
+        const { clientWidth: largeur, clientHeight: hauteur } = this.conteneur;
+        this.camera.setViewOffset(largeur, hauteur, decalage.x, decalage.y, largeur, hauteur);
+    }
+
+    #placerCamera({ cible, position, distance, decalage }) {
+        this.deplacement = null;
+        this.#decaler(decalage);
+        this.camera.position.copy(position);
+        this.camera.lookAt(cible);
+        this.guide.position.copy(position);
+        this.controles.target.copy(cible);
+        this.controles.maxDistance = distance * 1.5;
+        this.controles.update();
+        this.controles.enabled = true;
+    }
+
+    /**
+     * La caméra parcourt à chaque image une part du chemin qui la sépare du guide. La part dépend
+     * du temps écoulé (delta) : même douceur sur un écran à 60 ou à 320 images par seconde.
+     */
+    #suivreGuide(delta) {
+        const { target } = this.controles;
+        const ici = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+        const but = new THREE.Spherical().setFromVector3(this.guide.position.clone().sub(target));
+        const part = 1 - Math.exp(-delta * 18);
+        const tour = but.theta - ici.theta;
+        ici.theta += Math.atan2(Math.sin(tour), Math.cos(tour)) * part; // par le plus court chemin
+        ici.phi += (but.phi - ici.phi) * part;
+        ici.radius += (but.radius - ici.radius) * part;
+        this.camera.position.setFromSpherical(ici).add(target);
+        this.camera.lookAt(target);
+    }
+
+    #placerSoleil(cible) {
+        this.soleil.target.position.copy(cible);
+        this.soleil.position.copy(cible).addScaledVector(DIRECTION_SOLEIL, 45);
+        this.mer.centrer(cible.x, cible.z); // l'eau la plus détaillée, sous la grille regardée
+    }
+
     #redimensionner() {
         const { clientWidth: largeur, clientHeight: hauteur } = this.conteneur;
+        if (!largeur || !hauteur) return; // page cachée
         this.camera.aspect = largeur / hauteur;
-        this.camera.updateProjectionMatrix();
         this.renderer.setSize(largeur, hauteur);
-
-        // Recul nécessaire pour voir toute la largeur (2 grilles + écart + coordonnées)
-        // et toute la profondeur, selon l'angle de vue de la caméra.
-        const angleVertical = THREE.MathUtils.degToRad(this.camera.fov);
-        const angleHorizontal = 2 * Math.atan(Math.tan(angleVertical / 2) * this.camera.aspect);
-        // (×1,1 : le bord de la grille le plus proche de la caméra paraît plus large, à cause de la perspective)
-        const demiLargeur = this.taille * 1.1 + 3;
-        const demiProfondeur = this.taille * 0.6;
-        const distance = 1.12 * Math.max(demiLargeur / Math.tan(angleHorizontal / 2), demiProfondeur / Math.tan(angleVertical / 2));
-        this.camera.position.copy(this.directionCamera).multiplyScalar(distance);
-        this.controles.maxDistance = distance * 1.5;
-        // Le brouillard suit la distance : sinon une grande grille (16v16) disparaîtrait dans la brume
-        this.scene.fog.near = distance * 0.9;
-        this.scene.fog.far = distance * 2.5;
+        this.effets.redimensionner(hauteur * this.renderer.getPixelRatio(), this.camera.fov);
+        const cadrage = this.#cadrer(this.vue);
+        this.#placerCamera(cadrage);
+        this.#placerSoleil(cadrage.cible);
     }
 
     #animer(temps) {
         this.horloge.update(temps);
+        const delta = Math.min(this.horloge.getDelta(), 0.1);
         const t = this.horloge.getElapsed(); // secondes écoulées depuis le début
-        // Petit effet de houle : les bateaux montent et descendent doucement
-        for (const objet of [...this.objets.alliee, ...this.objets.ennemie]) {
-            if (objet.userData.flotte) objet.position.y = 0.25 + Math.sin(t * 1.5 + objet.position.x) * 0.04;
-        }
-
-        // Impacts : une sphère qui grossit et s'efface en 0,7 s
-        this.animations = this.animations.filter((anim) => {
-            const avancement = (t - anim.debut) / 0.7;
-            if (avancement >= 1) {
-                anim.grille.remove(anim.mesh);
-                return false;
+        if (!CALME) this.temps = t;
+        const eau = (objet) => {
+            const { x, z } = objet.parent.position;
+            return hauteurEau(x + objet.position.x, z + objet.position.z, this.temps);
+        };
+        for (const grille of Object.values(this.grilles)) {
+            this.navires[grille.nom].forEach((n) => n.animer(this.temps, delta));
+            grille.flotter(this.temps);
+            for (const caisse of this.caisses[grille.nom]) {
+                caisse.position.y = eau(caisse) - 0.03;
+                caisse.rotation.z = Math.sin(this.temps + caisse.position.z) * 0.08;
             }
-            anim.mesh.scale.setScalar(0.3 + avancement * 1.6);
-            anim.mesh.material.opacity = 1 - avancement;
-            return true;
-        });
-        this.controles.update();
+        }
+        this.effets.foyers.forEach(({ position }) => (position.y = hauteurEau(position.x, position.z, this.temps) + 0.12));
+        // Écume : la grille regardée d'abord (dans les grandes parties, il n'y en a pas pour tout le monde)
+        const [devant, derriere] = this.vue === 'ennemie' ? ['ennemie', 'alliee'] : ['alliee', 'ennemie'];
+        this.mer.animer(this.temps, [...this.navires[devant].values(), ...this.navires[derriere].values()]);
+        this.effets.animer(t, delta);
+        if (this.controles.enabled) this.#suivreGuide(delta);
         this.renderer.render(this.scene, this.camera);
+        this.#surveillerVitesse(delta);
+    }
+
+    /** Le jeu rame ? Toutes les 60 images, on baisse la qualité d'un cran si besoin. */
+    #surveillerVitesse(delta) {
+        const m = this.mesure;
+        m.images++;
+        m.duree += delta;
+        if (m.images < 60) return;
+        if (m.duree / 60 > 1 / 32 && m.niveau < 3 && document.visibilityState === 'visible') {
+            m.niveau++;
+            if (m.niveau === 1) this.renderer.setPixelRatio(1);
+            if (m.niveau === 2) this.soleil.castShadow = false;
+            if (m.niveau === 3) this.renderer.setPixelRatio(0.7);
+            this.effets.redimensionner(this.conteneur.clientHeight * this.renderer.getPixelRatio(), this.camera.fov);
+        }
+        m.images = m.duree = 0;
     }
 
     /* ------------------------- Objets du jeu ------------------------- */
 
+    /** Position dans le monde 3D du centre de la case (x, y). */
+    #lieu(nomGrille, x, y, hauteur = 0) {
+        return this.grilles[nomGrille].position.clone().add(new THREE.Vector3(x, hauteur, y));
+    }
+
     /**
-     * Ajoute un bateau de `taille` cases, à partir de la case (x, y).
-     * allie = true : navire d'un coéquipier (couleur bleutée), en mode équipe.
+     * Ajoute un navire { nom, taille, x, y, orientation }.
+     * allie : navire d'un coéquipier (teinte bleutée) ; coule : déjà coulé.
      */
-    ajouterNavire(nomGrille, x, y, taille, orientation, coule = false, allie = false) {
-        const navire = new THREE.Group();
-        const materiau = new THREE.MeshStandardMaterial({
-            color: coule ? COULEURS.coule : allie ? COULEURS.navireAllie : COULEURS.navire,
-            metalness: 0.6,
-            roughness: 0.4,
+    ajouterNavire(nomGrille, navire, { coule = false, allie = false } = {}) {
+        const navire3D = new Navire3D(navire, { coule, allie, leger: this.leger });
+        this.grilles[nomGrille].add(navire3D);
+        this.navires[nomGrille].set(cleNavire(navire), navire3D);
+        return navire3D;
+    }
+
+    /** Placement : crée ou déplace un navire. porte = true : il flotte au-dessus de l'eau, dans la main du joueur. */
+    poserNavire(nomGrille, navire, porte = false) {
+        const navire3D = this.navires[nomGrille].get(cleNavire(navire)) ?? this.ajouterNavire(nomGrille, navire);
+        navire3D.deplacer(navire, porte);
+    }
+
+    retirerNavire(nomGrille, navire) {
+        const navire3D = this.navires[nomGrille].get(cleNavire(navire));
+        if (navire3D) this.grilles[nomGrille].remove(navire3D);
+        this.navires[nomGrille].delete(cleNavire(navire));
+    }
+
+    /** Fait couler le navire sous nos yeux (un navire ennemi inconnu jusque-là apparaît d'abord). */
+    coulerNavire(nomGrille, navire) {
+        const navire3D = this.navires[nomGrille].get(cleNavire(navire)) ?? this.ajouterNavire(nomGrille, navire);
+        navire3D.couler();
+    }
+
+    /**
+     * Met les navires d'une grille d'accord avec la liste du serveur, sans recréer
+     * ceux qui sont déjà là (sinon un naufrage en cours serait interrompu).
+     */
+    majNavires(nomGrille, liste) {
+        const voulus = new Set(liste.map(cleNavire));
+        this.navires[nomGrille].forEach((navire3D, cle) => {
+            if (voulus.has(cle)) return;
+            this.grilles[nomGrille].remove(navire3D);
+            this.navires[nomGrille].delete(cle);
         });
-
-        const coque = new THREE.Mesh(new THREE.BoxGeometry(taille - 0.2, 0.35, 0.6), materiau);
-        const pont = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.6, taille * 0.35), 0.35, 0.35), materiau);
-        pont.position.y = 0.3;
-        navire.add(coque, pont);
-
-        // Le bateau est construit à l'horizontale ; on le tourne de 90° s'il est vertical
-        const milieu = (taille - 1) / 2;
-        if (orientation === 'H') {
-            navire.position.set(x + milieu, 0.25, y);
-        } else {
-            navire.rotation.y = Math.PI / 2;
-            navire.position.set(x, 0.25, y + milieu);
+        for (const navire of liste) {
+            const present = this.navires[nomGrille].get(cleNavire(navire));
+            if (!present) this.ajouterNavire(nomGrille, navire, navire);
+            else if (navire.coule) present.couler();
         }
-
-        if (coule) {
-            // Un navire coulé s'enfonce et penche
-            navire.position.y = 0.05;
-            navire.rotation.z = 0.15;
-        } else {
-            navire.userData.flotte = true; // seuls les navires à flot bougent avec la houle
-        }
-
-        this.grilles[nomGrille].add(navire);
-        this.objets[nomGrille].push(navire);
-        return navire;
     }
 
     /** Ajoute une caisse bonus sur la case (x, y). */
     ajouterCaisse(nomGrille, x, y) {
-        const caisse = new THREE.Mesh(
-            new THREE.BoxGeometry(0.5, 0.5, 0.5),
-            new THREE.MeshStandardMaterial({ color: COULEURS.caisse, emissive: 0x4a3500 }),
-        );
-        caisse.position.set(x, 0.25, y);
-        caisse.rotation.y = Math.PI / 4;
-        caisse.userData.flotte = true; // elle flotte aussi
+        const caisse = new THREE.Group();
+        caisse.position.set(x, 0, y);
+        caisse.rotation.y = Math.PI / 5;
+        poserModele(caisse, 'caisse').catch((e) => console.error('Modèle 3D introuvable', e));
         this.grilles[nomGrille].add(caisse);
-        this.objets[nomGrille].push(caisse);
-        return caisse;
+        this.caisses[nomGrille].push(caisse);
+    }
+
+    /** Supprime les caisses et les marqueurs de tir (les navires sont gérés par majNavires). */
+    effacerMarqueurs(nomGrille) {
+        const grille = this.grilles[nomGrille];
+        [...this.caisses[nomGrille], ...this.textes[nomGrille]].forEach((o) => grille.remove(o));
+        this.caisses[nomGrille] = [];
+        this.textes[nomGrille] = [];
+        grille.effacerMarqueurs();
+        this.#majFoyers();
     }
 
     /** Supprime tous les objets posés sur une grille (navires, caisses, marqueurs). */
     viderGrille(nomGrille) {
-        [...this.objets[nomGrille], ...this.marqueurs[nomGrille]].forEach((o) => this.grilles[nomGrille].remove(o));
-        this.objets[nomGrille] = [];
-        this.marqueurs[nomGrille] = [];
+        this.majNavires(nomGrille, []);
+        this.effacerMarqueurs(nomGrille);
     }
 
     /**
-     * Pion posé sur une case après un tir.
-     *  - rate   : petit pion blanc
-     *  - touche / coule : boule rouge lumineuse, posée au-dessus du navire
-     *  - caisse : pion doré
-     *  - revele_occupe / revele_vide : case colorée par un sonar ou des éclaireurs
+     * Marque une case après un tir ou un sonar : rate, touche, coule, caisse, brouille,
+     * revele_occupe, revele_vide. La case change de couleur et reçoit un pion.
      */
     ajouterMarqueur(nomGrille, x, y, type) {
-        let mesh;
+        const grille = this.grilles[nomGrille];
+        grille.fonds.set(`${x},${y}`, type);
+        grille.peindre(x, y, ...FONDS[type]);
+        grille.poserPion(type, x, y);
         if (type === 'brouille') {
-            // Brouillage radar : résultat inconnu, on affiche un « ? » violet au-dessus de la case
-            mesh = creerTexte('?', '#c084fc');
-            mesh.scale.setScalar(0.9);
-            mesh.position.set(x, 0.6, y);
-        } else if (type === 'revele_occupe' || type === 'revele_vide') {
-            mesh = new THREE.Mesh(FORMES.anneau, MATERIAUX[type]);
-            mesh.rotation.x = -Math.PI / 2;
-            mesh.position.set(x, 0.08, y);
-        } else if (type === 'touche' || type === 'coule') {
-            mesh = new THREE.Mesh(FORMES.boule, MATERIAUX.touche);
-            mesh.position.set(x, 0.7, y);
-        } else {
-            mesh = new THREE.Mesh(FORMES.pion, type === 'caisse' ? MATERIAUX.caisse : MATERIAUX.rate);
-            mesh.position.set(x, 0.25, y);
+            const texte = creerTexte('?', '#f3efe6');
+            texte.position.set(x, 0.35, y);
+            grille.add(texte);
+            this.textes[nomGrille].push(texte);
         }
-        this.grilles[nomGrille].add(mesh);
-        this.marqueurs[nomGrille].push(mesh);
+        if (type === 'touche' || type === 'coule') this.#majFoyers();
     }
 
-    /** Animation d'impact (explosion ou gerbe d'eau). */
-    animerImpact(nomGrille, x, y, resultat) {
-        const couleur = { rate: COULEURS.rate, caisse: COULEURS.caisse, brouille: 0xc084fc }[resultat] ?? 0xff8a3d;
-        const mesh = new THREE.Mesh(
-            new THREE.SphereGeometry(0.5, 16, 12),
-            new THREE.MeshBasicMaterial({ color: couleur, transparent: true }),
+    /** Toutes les cases touchées brûlent (moins fort une fois le navire coulé). */
+    #majFoyers() {
+        this.effets.foyers = Object.values(this.grilles).flatMap((grille) =>
+            [...grille.fonds]
+                .filter(([, type]) => type === 'touche' || type === 'coule')
+                .map(([cle, type]) => {
+                    const [x, y] = cle.split(',').map(Number);
+                    return { position: this.#lieu(grille.nom, x, y, 0.12), force: type === 'coule' ? 0.25 : 1 };
+                }),
         );
-        mesh.position.set(x, 0.4, y);
-        this.grilles[nomGrille].add(mesh);
-        this.animations.push({ mesh, grille: this.grilles[nomGrille], debut: this.horloge.getElapsed() });
     }
 
-    /** Colore une liste de cases (aperçu du placement). */
+    /** Un obus arrive de l'autre grille et tombe sur la case. duree = 0 : pas d'obus. */
+    async tirerObus(nomGrille, x, y, duree) {
+        if (CALME || !duree) return;
+        const camp = nomGrille === 'ennemie' ? -1 : 1; // l'obus vient du camp d'en face
+        const arrivee = this.#lieu(nomGrille, x, y, 0.1);
+        const depart = arrivee.clone().add(new THREE.Vector3(camp * this.taille * 0.9, 0.5, this.taille * 0.35));
+        await this.effets.tirerObus(depart, arrivee, duree);
+    }
+
+    /** Animation d'impact : gerbe d'eau, explosion ou éclat. */
+    animerImpact(nomGrille, x, y, resultat) {
+        const lieu = this.#lieu(nomGrille, x, y);
+        lieu.y = hauteurEau(lieu.x, lieu.z, this.temps);
+        if (resultat === 'touche') this.effets.explosion(lieu, 1);
+        else if (resultat === 'coule') this.effets.explosion(lieu, 2);
+        else if (resultat === 'pose') this.effets.remous(lieu);
+        else if (resultat === 'caisse') this.effets.eclat(lieu, COULEURS.caisse);
+        else if (resultat === 'brouille') this.effets.eclat(lieu, COULEURS.brouille);
+        else this.effets.gerbe(lieu);
+    }
+
+    /** Colore une liste de cases (viseur, aperçu du placement). */
     surligner(nomGrille, cases, couleur) {
+        const apercu = `${nomGrille}|${couleur}|${cases.join(';')}`;
+        if (apercu === this.apercu) return; // la souris a bougé sans changer de case
+        this.apercu = apercu;
         this.grilles.alliee.reinitialiserCouleurs();
         this.grilles.ennemie.reinitialiserCouleurs();
-        cases.forEach(([x, y]) => this.grilles[nomGrille].colorer(x, y, couleur));
+        cases.forEach(([x, y]) => this.grilles[nomGrille].peindre(x, y, couleur, 0.6));
     }
 }
 
+/**
+ * Identifiant d'un navire : deux navires ne peuvent pas occuper la même case.
+ * Pendant le placement, mes navires se déplacent : ils ont une clé fixe (`cle`).
+ */
+const cleNavire = (n) => n.cle ?? `${n.nom}|${n.x},${n.y}|${n.orientation}`;
+
 /** Crée un petit texte 2D toujours tourné vers la caméra (un Sprite avec une texture dessinée dans un canvas). */
-function creerTexte(texte, couleur = '#7f9ab8') {
+function creerTexte(texte, couleur) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
+    canvas.width = canvas.height = 96;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = couleur;
-    ctx.font = 'bold 40px sans-serif';
+    ctx.font = '600 56px Archivo, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(texte, 32, 34);
+    ctx.shadowColor = 'rgba(4, 40, 54, 0.9)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = couleur;
+    ctx.fillText(texte, 48, 51);
 
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
-    sprite.scale.setScalar(0.6);
+    const image = new THREE.CanvasTexture(canvas);
+    image.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: image, depthWrite: false, depthTest: false, toneMapped: false }));
+    sprite.scale.setScalar(0.72);
+    sprite.renderOrder = 2;
     return sprite;
 }

@@ -1,0 +1,103 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Le titre dans la mer · Bataille Navale</title>
+<link rel="stylesheet" href="https://fonts.bunny.net/css?family=archivo:500,600&display=swap">
+<style>
+:root{--blanc:#f3efe6;--bleu:#a9d3df;--vif:#ff5a36;--encre:#0b2f3d}
+*{box-sizing:border-box;margin:0}html{background:var(--bleu)}
+body{height:100dvh;overflow:hidden;font:500 17px/1.35 Archivo,sans-serif;color:var(--blanc);font-variant-numeric:tabular-nums}
+::selection{background:var(--vif);color:var(--encre)}
+#mer{position:fixed;inset:0;width:100%;height:100%}
+button,a{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--blanc);outline-offset:8px;border-radius:2px}
+.cache{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ui{position:fixed;inset:0;padding:36px 44px;pointer-events:none;visibility:hidden}.ui>*{pointer-events:auto}
+.ui::before{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(to top,rgb(8 52 70/.72),rgb(8 52 70/.4) 45%,transparent);pointer-events:none}
+.joueur{position:absolute;top:36px;right:44px;color:var(--encre);display:flex;gap:28px}
+.pages{position:absolute;top:36px;left:44px;color:var(--encre);display:flex;gap:28px}
+.lien{position:relative}.lien::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:1.5px;background:currentColor;scale:0 1;transform-origin:right;transition:scale .5s cubic-bezier(.16,1,.3,1)}
+.lien:hover::after,.lien:focus-visible::after{scale:1 1;transform-origin:left}
+.modes{position:absolute;left:44px;bottom:36px;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.modes button{font-size:clamp(30px,3.3vw,54px);line-height:1.12;letter-spacing:-.03em;font-weight:600;transition:opacity .4s,translate .6s cubic-bezier(.16,1,.3,1)}
+.modes:has(.actif) button:not(.actif){opacity:.62}.modes .actif{translate:20px 0}
+.modes button::before{content:"";position:absolute;left:-20px;top:.46em;width:10px;height:10px;border-radius:50%;background:var(--vif);scale:0;transition:scale .5s cubic-bezier(.16,1,.3,1)}.modes button{position:relative}.modes .actif::before{scale:1}
+.lancer{position:absolute;right:44px;bottom:36px;display:flex;align-items:flex-end;gap:32px}
+.lancer p{text-wrap:balance;max-width:22ch;text-align:right;font-size:19px;min-height:2.7em;display:flex;align-items:flex-end;justify-content:flex-end}
+.jouer{width:148px;height:148px;border-radius:50%;background:var(--vif);color:var(--encre);font-size:26px;font-weight:600;letter-spacing:-.02em;transition:scale .6s cubic-bezier(.16,1,.3,1)}
+.jouer:hover{scale:1.08}.jouer:active{scale:.97}
+.partie{position:fixed;inset:0;visibility:hidden;pointer-events:none}.partie button{pointer-events:auto;position:absolute;left:44px;top:36px;color:var(--encre)}
+.partie output{position:absolute;left:44px;bottom:28px;font-size:clamp(56px,9vw,140px);font-weight:600;letter-spacing:-.04em;line-height:1}
+@media(max-width:800px){.ui{padding:20px}.pages{top:20px;left:20px;gap:18px}.joueur{top:52px;left:20px;right:auto;gap:18px}.modes{left:20px;bottom:36px}.modes button{font-size:36px}.lancer{right:20px;bottom:36px}.lancer p{display:none}.jouer{width:96px;height:96px;font-size:20px}.partie button{left:20px;top:20px}.partie output{left:20px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<canvas id="mer" aria-hidden="true"></canvas><h1 class="cache">Bataille Navale</h1>
+<div class="ui">
+<nav class="pages" aria-label="Pages"><a class="lien" href="#" data-mot="BOUTIQUE">Boutique</a><a class="lien" href="#" data-mot="RÈGLES">Règles</a><a class="lien" href="#" data-mot="PROFIL">Profil</a></nav>
+<div class="joueur"><span>Amiral, niveau 7</span><span>4 390 pièces</span></div>
+<div class="modes"><button data-mode="ia">Contre l'IA</button><button data-mode="duel">Duel en ligne</button><button data-mode="equipe">En équipe</button></div>
+<div class="lancer"><p id="texte">Choisis ta bataille</p><button class="jouer">Jouer</button></div>
+</div>
+<div class="partie"><button class="lien">Retour</button><output></output></div>
+<script type="module">
+import gsap from 'gsap';
+import * as THREE from 'three';
+import { MerVivante } from './merVivante.js';
+import { Lettres } from './lettres.js';
+gsap.ticker.lagSmoothing(0); // une image lente ne ralentit pas l'animation
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const q = Math.PI / 2;
+// L'accueil EST le champ de bataille : mêmes navires, mêmes cases, vus au ras de l'eau
+const mer = window.mer = new MerVivante($('#mer'), { accent:'#ff5a36', soleil:[-.62,.5,.5], grille:{x:-5,z:-5,taille:10},
+  navires:[{fichier:'cuirasse',x:2,z:1.5},{fichier:'porte-avions',x:-2.5,z:-3.5},{fichier:'croiseur',x:3.5,z:-2.5},{fichier:'torpilleur',x:-3,z:.5},{fichier:'sous-marin',x:-1.5,z:3,angle:q}],
+  camera:[0,1,10], cible:[0,1,0] });
+mer.uniforms.grille.value.w = 0;
+const lettres = new Lettres(mer);
+const d = mer.calme ? 0 : 1;
+// Chaque choix : le mot qui surgit, et d'où on regarde (caméra x,y,z puis cible x,y,z)
+const VUES = {
+  accueil:{mot:['BATAILLE','NAVALE'], texte:'Choisis ta bataille', vue:[0,2.1,10.4, 0,1.35,-6]},
+  ia:     {mot:['CONTRE',"L'IA"],    texte:'Tout de suite, à ton rythme, sans chrono', vue:[3.6,1.5,9, .6,1.5,-6]},
+  duel:   {mot:['DUEL'],             texte:'Un contre un, face à un vrai joueur', vue:[-4.2,1.2,8.6, -.4,1.5,-6]},
+  equipe: {mot:['ÉQUIPE'],      texte:'De 2 contre 2 à 16 contre 16', vue:[0,4.6,11.4, 0,.7,-6]},
+  bataille:{vue:[-4.6,6.6,11.2, 0,-.4,0]},
+};
+const v = { x:0,y:.25,z:9, cx:0,cy:.6,cz:-6 }, souris = { x:0,y:0 }, lent = { x:0,y:0 };
+const viser = ([x,y,z,cx,cy,cz], duree = 2.2, ease = 'expo.out') => gsap.to(v, { x,y,z,cx,cy,cz, duration:duree*d, ease, overwrite:true });
+addEventListener('pointermove', e => { souris.x = e.clientX/innerWidth-.5; souris.y = e.clientY/innerHeight-.5; });
+const pos = new THREE.Vector3(), but = new THREE.Vector3();
+mer.avantImage = () => {
+  lent.x += (souris.x-lent.x)*.04*d; lent.y += (souris.y-lent.y)*.04*d;
+  but.set(v.cx,v.cy,v.cz); pos.set(v.x+lent.x*1.4, Math.max(.25, v.y-lent.y*.7), v.z);
+  // Écran étroit : on recule pour garder le mot entier
+  const recul = Math.max(1, Math.min(2, 1.5/mer.camera.aspect*.62));
+  mer.camera.position.copy(but).addScaledVector(pos.sub(but), mer.camera.aspect < 1 ? recul : Math.max(1, 1.6/mer.camera.aspect));
+  mer.camera.lookAt(but); lettres.animer();
+};
+let choix = 'accueil', enJeu = false, attente;
+function choisir(nom, mot) {
+  clearTimeout(attente);
+  attente = setTimeout(() => { // petit délai : survoler le menu en vitesse ne secoue pas la mer
+    const cle = mot ?? nom; if (enJeu || cle === choix) return; choix = cle;
+    const c = VUES[nom];
+    $$('.modes button').forEach(b => b.classList.toggle('actif', b.dataset.mode === nom && !mot));
+    $('#texte').textContent = c.texte; lettres.montrer(mot ? [mot] : c.mot, !d); viser(c.vue);
+  }, 110);
+}
+$$('[data-mode]').forEach(b => { for (const e of ['pointerenter','focus','click']) b.addEventListener(e, () => choisir(b.dataset.mode)); });
+$$('[data-mot]').forEach(a => { for (const e of ['pointerenter','focus']) a.addEventListener(e, () => choisir('accueil', a.dataset.mot)); a.addEventListener('pointerleave', () => choisir('accueil')); });
+// Jouer : aucune page ne se recharge, la caméra décolle et la grille apparaît sur l'eau
+$('.jouer').addEventListener('click', () => {
+  enJeu = true; clearTimeout(attente); lettres.montrer([], !d); viser(VUES.bataille.vue, 2.8, 'expo.inOut');
+  gsap.to('.ui', { autoAlpha:0, duration:.4*d });
+  gsap.to(mer.uniforms.grille.value, { w:1, duration:1.6*d, delay:1.4*d });
+  gsap.to('.partie', { autoAlpha:1, duration:.6*d, delay:1.8*d });
+});
+$('.partie button').addEventListener('click', () => {
+  enJeu = false; choix = ''; gsap.to('.partie', { autoAlpha:0, duration:.3*d }); gsap.to(mer.uniforms.grille.value, { w:0, duration:.8*d });
+  mer.uniforms.survol.value.set(-1,-1); choisir('accueil'); gsap.to('.ui', { autoAlpha:1, duration:.8*d, delay:1.2*d });
+});
+$('#mer').addEventListener('pointermove', e => { const c = enJeu && mer.caseSous(e); mer.uniforms.survol.value.set(c?.x ?? -1, c?.y ?? -1); $('output').textContent = c ? 'ABCDEFGHIJ'[c.x]+(c.y+1) : ''; });
+await Promise.all([mer.pret, lettres.charger('https://fonts.bunny.net/archivo-black/files/archivo-black-latin-400-normal.woff')]);
+lettres.montrer(VUES.accueil.mot, !d); viser(VUES.accueil.vue, 3.4);
+gsap.to('.ui', { autoAlpha:1, duration:.01, delay:1.3*d });
+gsap.from('.modes button, .lancer > *, .pages a, .joueur span', { y:28, opacity:0, duration:1.2*d, delay:1.3*d, stagger:.05*d, ease:'expo.out', clearProps:'all' });
+document.documentElement.dataset.pret = '1';
+</script></html>

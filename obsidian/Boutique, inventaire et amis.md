@@ -15,6 +15,22 @@ Maquettes 04 (boutique) et 05 (profil / inventaire / amis). Branche `feature/bou
 - Un joueur n'a **qu'un exemplaire équipé par type de bateau** : contrainte unique `(user_id, type_bateau_equipe_id)`.
 - Une arme spécifique ne s'équipe que sur **son** type de bateau.
 
+## L'économie : plus tu joues, plus tu es fort
+- Chaque niveau passé rapporte **50 × le nouveau niveau** en pièces (`User::primeDeNiveaux`). Aucun argent réel.
+- Cinq bateaux à acheter une seule fois. Ils remplacent d'office le navire du même type, avec la **même taille**.
+
+| Bateau | Remplace | Niveau | Prix | Bonus |
+|---|---|---|---|---|
+| Mistral | Torpilleur | 5 | 800 | arme : 1 tir de recharge en moins |
+| Tempête | Croiseur | 5 | 800 | 1 tir en moins |
+| Abysse | Sous-marin | 8 | 1500 | 2 tirs en moins |
+| Colosse | Cuirassé | 11 | 2500 | 2 tirs en moins, chargée à 50 % au départ |
+| Titan | Porte-avions | 15 | 4000 | 2 tirs en moins, prête au départ |
+
+- Le bonus porte sur l'arme : sans arme équipée, le bateau n'apporte rien (la boutique le dit).
+- `Navire::rechargeTirs()` fait le calcul, toujours côté serveur. Pour changer les prix : `database/seeders/BateauSeeder.php`.
+- Armes et bateaux passent par la même méthode `BoutiqueController::vendre()`.
+
 ## Tables touchées
 | Table | Rôle |
 |---|---|

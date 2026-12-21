@@ -1,3 +1,3 @@
 @props(['disabled' => false])
 
-<input @disabled($disabled) {{ $attributes->merge(['class' => 'bg-abysse border-acier text-slate-100 placeholder-slate-500 focus:border-radar focus:ring-radar rounded-md shadow-sm']) }}>
+<input @disabled($disabled) {{ $attributes->merge(['class' => 'bg-white/60 border-encre/40 text-encre placeholder-encre/60 focus:border-encre focus:ring-encre rounded-md shadow-sm']) }}>

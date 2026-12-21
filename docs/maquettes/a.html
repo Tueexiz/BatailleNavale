@@ -1,0 +1,32 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maquette A · Bataille Navale</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&display=swap">
+<style>
+:root{--blanc:#f1faee;--bleu:#a8dadc;--rouge:#e63946;--encre:#1d3557}
+*{box-sizing:border-box;margin:0}body{font:500 18px/1.4 Archivo,sans-serif;color:var(--encre);background:var(--blanc)}
+main{height:100dvh;min-height:640px;padding:12px;display:grid;gap:12px;grid-template:"ia ia duel equipe" 1fr "ia ia boutique regles" 1fr "moi moi moi moi" 88px/1fr 1fr 1fr 1fr}
+a{color:inherit;text-decoration:none}
+.c{position:relative;overflow:hidden;border-radius:12px;padding:24px;background:var(--bleu);transition:background-color .18s}
+.c h2{font-weight:600;font-stretch:118%;font-size:32px;line-height:1.05}
+.c p{margin-top:8px;max-width:26ch}
+.c canvas{position:absolute;inset:auto 0 0 0;width:100%;height:64%;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+.c:hover canvas{transform:translateX(8px)}.c:hover{background:#bde5e6}
+:focus-visible{outline:4px solid var(--rouge);outline-offset:-4px}
+.ia{grid-area:ia;padding:40px}
+.go{display:inline-block;margin-top:28px;padding:16px 32px;border-radius:8px;background:var(--rouge);color:#fff;font-weight:700;font-size:24px;transition:background-color .18s}.ia:hover .go{background:#c92f3c}
+.ia h2{font-size:clamp(48px,6vw,96px);line-height:.95;font-stretch:125%}.ia p{font-size:24px;margin-top:20px}
+.ia canvas{height:66%}
+.moi{grid-area:moi;display:flex;align-items:center;gap:40px;padding:0 24px}
+.moi strong{font-size:22px;font-weight:600;font-stretch:118%}.moi span{font-variant-numeric:tabular-nums}.moi .fin{margin-left:auto;display:flex;gap:24px}
+.reprendre{padding:12px 20px;border-radius:8px;background:var(--encre);color:var(--blanc)}
+.c>:not(canvas){position:relative;z-index:1}
+@media(max-width:800px){.ia canvas{height:44%}main{height:auto;grid-template:"moi moi" auto "ia ia" 380px "duel equipe" 220px "boutique regles" 220px/1fr 1fr}.ia{padding:24px}.ia p{font-size:20px}.c:not(.ia){padding:16px}.c:not(.ia) h2{font-size:22px}.c:not(.ia) p{display:none}.moi{flex-wrap:wrap;gap:12px 20px;padding:16px}.moi .fin{margin:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<main>
+<a class="c ia" href="mer.html"><h2>Contre<br>l'IA</h2><p>Tout de suite, sans chrono</p><span class="go">Jouer</span><canvas data-navire="cuirasse" data-angle="32" data-haut="16" data-zoom="1.45"></canvas></a>
+<a class="c" style="grid-area:duel" href="#"><h2>Duel en ligne</h2><p>Un contre un</p><canvas data-navire="torpilleur" data-zoom="1.6" data-angle="40"></canvas></a>
+<a class="c" style="grid-area:equipe" href="#"><h2>En équipe</h2><p>De 2 contre 2 à 16 contre 16</p><canvas data-navire="porte-avions" data-zoom="1.6" data-angle="38" data-haut="28"></canvas></a>
+<a class="c" style="grid-area:boutique" href="#"><h2>Boutique</h2><p>Des armes pour tes navires</p><canvas data-navire="sous-marin" data-zoom="1.6" data-angle="-35"></canvas></a>
+<a class="c" style="grid-area:regles" href="#"><h2>Règles</h2><p>L'essentiel en 3 étapes</p><canvas data-navire="croiseur" data-zoom="1.6" data-angle="-38"></canvas></a>
+<div class="moi"><strong>Amiral</strong><span>Niveau 7</span><span>4 390 pièces</span><div class="fin"><a class="reprendre" href="#">Reprendre ta partie</a><a style="padding:12px 0" href="#">Profil</a></div></div>
+</main><script type="module" src="portraits.js"></script></html>

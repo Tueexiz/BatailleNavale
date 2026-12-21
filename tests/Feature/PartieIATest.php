@@ -172,6 +172,7 @@ class PartieIATest extends TestCase
         $partieB = Partie::where('id', '!=', $partieA->id)->firstOrFail();
         $ia = $partieB->participants()->where('est_ia', true)->first();
         $ia->navires()->delete();
+        $ia->caissesPosees()->delete(); // sinon l'IA, qui tire au hasard, peut ramasser une des siennes
         foreach ($this->flotteEnLignes() as $navire) {
             $ia->navires()->create($navire);
         }
@@ -206,8 +207,9 @@ class PartieIATest extends TestCase
 
         $moi = $this->moi($partie);
         $this->assertSame(17, $moi->nb_touches); // 5 + 4 + 3 + 3 + 2
-        $this->assertSame(MoteurDeJeu::VICTOIRE['monnaie'], $moi->monnaie_gagnee);
-        $this->assertGreaterThan(1, $this->joueur->fresh()->niveau);
+        // La victoire, plus la prime du niveau 2 (100 pièces)
+        $this->assertSame(MoteurDeJeu::VICTOIRE['monnaie'] + User::primeDeNiveaux(1, 1), $moi->monnaie_gagnee);
+        $this->assertSame(2, $this->joueur->fresh()->niveau);
 
         $this->get("/parties/{$partie->id}/fin")->assertOk()->assertSee('Victoire');
     }
