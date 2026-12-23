@@ -57,6 +57,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         cible: null, // case sous la souris, ex. "C5"
         annonce: null, // grand message bref au centre : { texte, genre, id }
         fin: null, // 'victoire' ou 'defaite' : écran de fin
+        cinema: localStorage.getItem('camera-cinema') === '1', // la caméra suit mes obus (choix du joueur)
         aide: null, // numéro de la bulle d'aide affichée (null = fermée)
         iconeNavire,
 
@@ -119,6 +120,11 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         regarder(vue) {
             this.vue = vue;
             return scene?.viser(vue);
+        },
+        basculerCinema() {
+            this.cinema = !this.cinema;
+            localStorage.setItem('camera-cinema', this.cinema ? '1' : '0');
+            if (scene) scene.cinema = this.cinema;
         },
         /** Mon tour : la grille ennemie. Sinon : ma flotte. */
         regarderSelonLeTour() {
@@ -270,6 +276,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             });
             scene.onSurvol = (c) => this.survoler(c);
             scene.onClic = (c) => this.tirer(c);
+            scene.cinema = this.cinema;
             this.dessiner();
             this.noter(this.monTour ? 'La bataille commence. À toi de tirer !' : `La bataille commence. ${this.texteTour}`, 'info');
             if (this.etat.moi.placementAuto) {
@@ -437,30 +444,41 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             // Durée de vol d'un obus : long s'il y a peu de tirs, aucun obus s'il y en a trop
             const dureeObus = nbTirs <= 2 ? 0.8 : nbTirs <= 12 ? 0.3 : 0;
 
-            for (const ev of evenements) {
+            let armeJouee = false; // l'arme spéciale vient d'être animée : ses tirs n'ont plus besoin d'obus
+            for (const [i, ev] of evenements.entries()) {
                 const monCamp = ev.equipe === monEquipe; // moi ou un coéquipier
                 const grille = monCamp ? 'ennemie' : 'alliee'; // mon camp tire sur la grille ennemie
                 if (ev.tireur) this.feu = ev.tireur === this.etat.moi.nom;
+                const allie = monCamp && ev.tireur !== this.etat.moi.nom; // un coéquipier tire avec SES navires
+                if (ev.type !== 'tir') armeJouee = false;
 
                 if (ev.type === 'tour_passe') {
                     const qui = ev.tireur === this.etat.moi.nom ? "Tu n'as" : `${this.qui(ev)} n'a`;
                     this.noter(`${qui} pas joué à temps : tour passé.`, 'danger');
                 } else if (ev.type === 'tir') {
                     if (!this.enLigne && !monCamp && equipePrecedente === monEquipe) await attendre(500); // l'IA "réfléchit"
-                    if (dureeObus) await this.regarder(grille); // sinon la caméra n'arrêterait pas de bouger
-                    await scene.tirerObus(grille, ev.x, ev.y, dureeObus);
+                    if (dureeObus && !armeJouee) await this.regarder(grille); // sinon la caméra n'arrêterait pas de bouger
+                    if (!armeJouee) await scene.tirerObus(grille, ev.x, ev.y, dureeObus, { allie });
                     scene.animerImpact(grille, ev.x, ev.y, ev.resultat);
                     scene.ajouterMarqueur(grille, ev.x, ev.y, ev.resultat);
                     this.noter(this.texteTir(ev), ev.resultat === 'rate' ? 'rate' : monCamp ? 'succes' : 'danger');
                     if (ev.caisse) this.noter(this.texteCaisse(ev), 'or');
                     if (dureeObus) this.annoncerTir(ev, monCamp);
                     if (ev.resultat === 'coule' && ev.navire) {
-                        scene.coulerNavire(grille, ev.navire);
-                        if (dureeObus) await attendre(1500); // le temps de voir le navire sombrer
+                        scene.coulerNavire(grille, ev.navire, dureeObus > 0);
+                        if (dureeObus) await attendre(3400); // le temps de voir le navire sombrer
                     }
-                    await attendre(pause);
+                    await attendre(armeJouee ? Math.min(pause, 130) : pause);
                 } else if (ev.type === 'arme') {
                     this.noter(`${this.qui(ev)} : ${ev.navire} déclenche ${ev.nom} !`, 'arme');
+                    // Les tirs de l'arme suivent juste après dans la liste
+                    const suite = evenements.slice(i + 1);
+                    const fin = suite.findIndex((e) => e.type !== 'tir');
+                    const cases = (fin < 0 ? suite : suite.slice(0, fin)).map((e) => [e.x, e.y]);
+                    if (dureeObus) {
+                        await this.regarder(grille);
+                        armeJouee = await scene.animerArme(grille, ev, cases, { allie });
+                    }
                 } else if (ev.type === 'serie') {
                     this.noter(`Série débloquée par ${this.qui(ev)} : ${ev.nom} — ${ev.description}`, 'serie');
                 } else if (ev.type === 'tir_bonus') {

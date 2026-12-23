@@ -156,7 +156,7 @@ export class FlotteEnMer {
         this.navires.forEach((n) => n.animer(t, delta));
         this.mer.animer(t, this.navires);
         this.effets.foyers.forEach(({ position }) => (position.y = hauteurEau(position.x, position.z, t) + 0.15));
-        this.effets.animer(this.horloge.getElapsed(), delta);
+        this.effets.animer(this.horloge.getElapsed(), delta, t);
         this.#placerCamera(delta);
         this.lettres.animer();
         this.renderer.render(this.scene, this.camera);

@@ -12,6 +12,9 @@ import { hauteurEau } from './Mer';
 import { fichierNavire } from './modeles';
 
 const DUREE_NAUFRAGE = 4.5; // secondes
+// Le joueur a demandé moins d'animations : pas de naufrage spectaculaire
+const CALME = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const { smoothstep, smootherstep } = THREE.MathUtils;
 
 // Draco : compression des modèles (5 fois plus légers), décompressés dans le navigateur
 const chargeur = new GLTFLoader().setDRACOLoader(new DRACOLoader());
@@ -82,12 +85,17 @@ export class Navire3D extends THREE.Group {
         this.position.copy(this.but.position);
         this.rotation.y = this.but.angle;
 
+        this.leger = leger;
+        if (coule) this.#mettreALEau();
+
         poserModele(this.corps, fichierNavire(navire) + (leger ? '-leger' : ''), this.aspect)
             .then((modele) => {
                 modele.traverse((o) => {
-                    if (/^(Tourelle|Radar)_/.test(o.name)) this.mobiles.push({ o, base: o.rotation.y, radar: o.name.startsWith('Radar') });
+                    const genre = /^(Tourelle|Radar|Drapeau|Marin)_/.exec(o.name)?.[1];
+                    if (genre) this.mobiles.push({ o, genre, base: o.rotation.y, haut: o.position.y });
                 });
                 this.modele = modele;
+                this.tourelles = this.mobiles.filter((m) => m.genre === 'Tourelle').map(decrireTourelle).filter(Boolean);
                 // Taille de la coque : Mer.js s'en sert pour l'écume et l'ombre
                 const coque = new THREE.Box3().setFromObject(modele.clone()).getSize(new THREE.Vector3());
                 this.demiLongueur = coque.x / 2;
@@ -124,6 +132,7 @@ export class Navire3D extends THREE.Group {
         this.naufrage = 0.0001;
         this.aspect = 'coule';
         this.#peindre();
+        this.#mettreALEau();
     }
 
     #peindre() {
@@ -141,18 +150,114 @@ export class Navire3D extends THREE.Group {
         this.rotation.y += (this.but.angle - this.rotation.y) * part;
 
         this.#flotter(temps);
+        this.naufrages?.forEach((n, i) => {
+            // Les matelots dans leur bouée montent et descendent avec l'eau
+            const { x, z } = n.getWorldPosition(new THREE.Vector3());
+            n.position.y = hauteurEau(x, z, temps) - 0.35 * (1 - smoothstep(this.naufrage, 0.45, 0.6));
+            n.rotation.set(Math.sin(temps * 1.7 + i) * 0.1, n.rotation.y + delta * 0.15, Math.cos(temps * 1.3 + i) * 0.1);
+            n.visible = this.naufrage > 0.45;
+        });
         if (this.coule) {
             this.naufrage = Math.min(1, this.naufrage + delta / DUREE_NAUFRAGE);
-            const p = THREE.MathUtils.smootherstep(this.naufrage, 0, 1);
-            corps.position.y -= (0.03 + 0.018 * this.navire.taille) * p;
-            corps.rotation.x += 0.38 * p; // se couche sur le côté
-            corps.rotation.z -= (0.16 * p) / this.navire.taille; // pique du nez
+            this.#sombrer(this.naufrage);
             return;
         }
-        const t = temps + this.phase;
-        for (const { o, base, radar } of this.mobiles) {
-            o.rotation.y = radar ? t * 1.3 : base + Math.sin(t * 0.3) * 0.25;
+        this.#animerMobiles(temps + this.phase, delta);
+    }
+
+    /** Le navire quitte sa position de flottaison pour sa pose d'épave. p : 0 → 1. */
+    #sombrer(p) {
+        const { corps } = this;
+        const { taille } = this.navire;
+        const q = smootherstep(p, 0, 1);
+        corps.position.y -= (0.1 + 0.034 * taille) * q;
+        corps.rotation.x += 0.38 * q; // se couche sur le côté
+        corps.rotation.z -= (0.16 * q) / taille; // pique du nez
+        if (p === 1 || CALME) return;
+        // Un choc, la proue se dresse, puis tout glisse sous l'eau et remonte un peu
+        const choc = Math.exp(-p * 26) * Math.sin(p * 190);
+        const dresse = smootherstep(p, 0.08, 0.42) * (1 - smootherstep(p, 0.55, 0.9));
+        const plonge = smootherstep(p, 0.42, 0.68) * (1 - smootherstep(p, 0.72, 1));
+        corps.rotation.x += choc * 0.16;
+        corps.rotation.z += dresse * (0.16 + 0.62 / taille);
+        corps.position.y -= dresse * 0.1 + plonge * 0.22;
+    }
+
+    /** Deux matelots sautent à l'eau, chacun dans sa bouée, contre la coque. */
+    #mettreALEau() {
+        if (this.leger) return;
+        const demi = (this.navire.taille - 1) / 2;
+        this.naufrages = [[-0.55 * demi - 0.1, 0.4], [0.5 * demi + 0.15, -0.4]].map(([x, z]) => {
+            const matelot = new THREE.Group();
+            matelot.position.set(x, 0, z);
+            matelot.rotation.y = x * 3;
+            matelot.visible = false;
+            matelot.scale.setScalar(1.15);
+            poserModele(matelot, 'naufrage').catch((e) => console.error('Modèle 3D introuvable', e));
+            this.add(matelot);
+            return matelot;
+        });
+    }
+
+    /** Tourelles, radars, drapeaux et équipage. */
+    #animerMobiles(t, delta) {
+        const vite = 1 - Math.exp(-delta * 9);
+        const enJoue = new Map((this.visee ?? []).map((v) => [v.tourelle.o, v]));
+        for (const { o, genre, base, haut } of this.mobiles) {
+            if (genre === 'Radar') o.rotation.y = t * 1.3;
+            else if (genre === 'Drapeau') {
+                o.rotation.y = base + Math.sin(t * 3.1) * 0.22 + Math.sin(t * 7.3) * 0.08;
+                o.scale.z = 1 + Math.sin(t * 5.7) * 0.5;
+            } else if (genre === 'Marin') {
+                o.position.y = haut + Math.abs(Math.sin(t * 4.2 + haut * 90)) * 0.028;
+                o.rotation.y = base + Math.sin(t * 0.9 + haut * 50) * 0.7;
+            } else {
+                const but = enJoue.get(o)?.angle ?? base + Math.sin(t * 0.3) * 0.25;
+                o.rotation.y += (but - o.rotation.y) * vite;
+            }
         }
+        for (const tourelle of this.tourelles ?? []) {
+            tourelle.recul = Math.max(0, tourelle.recul - delta * 1.8);
+            const hausse = enJoue.has(tourelle.o) ? 0.34 : 0;
+            const { canon, sens } = tourelle;
+            canon.rotation.z += (sens * hausse - canon.rotation.z) * vite;
+            canon.position.x = tourelle.x - sens * tourelle.course * tourelle.recul ** 2;
+        }
+    }
+
+    /**
+     * Braque sur `cible` (point du monde) les tourelles qui peuvent la voir.
+     * @returns {boolean} false si ce navire n'a pas de canon prêt (modèle léger, coulé, pas encore chargé)
+     */
+    viser(cible) {
+        if (this.coule || !this.tourelles?.length) return false;
+        const ici = this.getWorldPosition(new THREE.Vector3());
+        const cap = Math.atan2(-(cible.z - ici.z), cible.x - ici.x) - this.rotation.y;
+        const visees = this.tourelles.map((tourelle) => {
+            const brut = cap - (tourelle.sens < 0 ? Math.PI : 0);
+            const angle = Math.atan2(Math.sin(brut), Math.cos(brut)); // entre -180° et 180° : le plus court chemin
+            return { tourelle, angle };
+        }).sort((a, b) => Math.abs(a.angle) - Math.abs(b.angle));
+        // Au-delà de 115°, le canon tirerait à travers son propre bateau : on ne garde alors que la mieux placée
+        this.visee = visees.filter((v, i) => !i || Math.abs(v.angle) < 2);
+        return true;
+    }
+
+    /** Feu ! Les canons de `nombre` tourelles reculent. Renvoie, pour chacune, d'où part l'obus et dans quel sens. */
+    tirer(nombre = 1) {
+        this.updateWorldMatrix(true, true);
+        return this.visee.slice(0, nombre).map(({ tourelle }) => {
+            const { canon, bouts } = tourelle;
+            tourelle.recul = 1;
+            const tubes = bouts.map((b) => canon.localToWorld(b.clone()));
+            const sens = canon.localToWorld(new THREE.Vector3(tourelle.sens, 0, 0)).sub(canon.localToWorld(new THREE.Vector3())).normalize();
+            return { position: tubes[0], tubes, sens };
+        });
+    }
+
+    /** Fin du tir : les tourelles reprennent leur veille. */
+    relacher() {
+        this.visee = null;
     }
 
     /** Mesure l'eau sous la proue, la poupe et les deux bords : le navire monte, pique et roule avec elle. */
@@ -167,4 +272,19 @@ export class Navire3D extends THREE.Group {
         this.corps.rotation.z = Math.atan2(proue - poupe, 2 * L); // tangage
         this.corps.rotation.x = -Math.atan2(tribord - babord, 2 * l) * 0.55; // roulis, adouci
     }
+}
+
+/** Une tourelle dont le canon est un objet à part (Canon_X) : il peut se lever et reculer. */
+function decrireTourelle({ o }) {
+    const canon = o.children.find((e) => e.name.startsWith('Canon_'));
+    if (!canon) return null; // flotte d'origine : tourelle d'un seul bloc
+    canon.geometry.computeBoundingBox();
+    const { min, max } = canon.geometry.boundingBox;
+    const sens = max.x > -min.x ? 1 : -1; // vers la proue ou vers la poupe
+    const [x, y] = [sens > 0 ? max.x : min.x, (min.y + max.y) / 2];
+    const largeur = max.z - min.z;
+    const longueur = max.x - min.x;
+    // Deux tubes si la pièce est large : un point de départ pour chacun
+    const bouts = largeur > longueur * 0.35 ? [max.z - largeur * 0.22, min.z + largeur * 0.22] : [0];
+    return { o, canon, sens, x: canon.position.x, recul: 0, course: longueur * 0.3, bouts: bouts.map((z) => new THREE.Vector3(x, y, z)) };
 }

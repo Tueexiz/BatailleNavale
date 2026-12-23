@@ -293,9 +293,8 @@ class Coque:
         arriere = 0.12 + 0.88 * math.sin(math.pi / 2 * min(1, t / 0.3)) ** 0.7
         return self.B * 0.97 * avant * arriere
 
-    def construire(self, piece, n=24 if LEGER else 64, travers=8, mat_pont='teck'):
+    def construire(self, piece, n=24 if LEGER else 64, travers=8, mat_pont='teck', bandes=('carene', 'carene', 'carene', 'noir', 'coque', 'coque', 'coque')):
         sommets, faces, mats = [], [], []
-        bandes = ['carene', 'carene', 'carene', 'noir', 'coque', 'coque', 'coque']  # de la quille au pont
         k = len(bandes) + 1
         for i in range(n + 1):
             t = i / n
@@ -349,14 +348,6 @@ class Coque:
 # ------------------------------------------------------ Éléments de navire
 
 
-def fenetres(p, x, y, z, largeur, nb, rz=0.0, h=0.15):
-    """Bandeau de vitres (passerelle) : des carreaux sombres séparés."""
-    pas = largeur / nb
-    for i in range(nb):
-        d = (i + 0.5) * pas - largeur / 2
-        p.boite((x - math.sin(rz) * d, y + math.cos(rz) * d, z), (0.03, pas * 0.78, h), 'vitre', rz=rz)
-
-
 def hublots(p, x0, x1, y, z, pas=0.5):
     for i in range(int((x1 - x0) / pas) + 1):
         x = x0 + i * pas
@@ -400,15 +391,6 @@ def radar(nom, mats, parent, x, y, z, largeur=1.5, hauteur=0.6):
     return p.terminer(parent)
 
 
-def affut(p, x, y, z, rz):
-    """Petit canon antiaérien double dans sa cuve."""
-    p.tube((x, y, z), (x, y, z + 0.2), 0.3, 'gris', cotes=12, dessus='sol')
-    p.boite((x, y, z + 0.3), (0.2, 0.2, 0.24), 'canon', rz=rz)
-    for d in (0.06, -0.06):
-        a, b = x - math.sin(rz) * d, y + math.cos(rz) * d
-        p.tube((a, b, z + 0.36), (a + math.cos(rz) * 0.55, b + math.sin(rz) * 0.55, z + 0.62), 0.022, 'canon', cotes=5)
-
-
 def rambarde(p, points, z, h=0.26, pas=0.45):
     """Garde-corps le long d'une ligne de points (bord d'un étage)."""
     for (x0, y0), (x1, y1) in zip(points, points[1:]):
@@ -429,19 +411,6 @@ def echelle(p, x, y, z0, z1, rz=0.0):
         p.boite((x, y, z0 + 0.08 + i * 0.11), (0.14, 0.016, 0.016), 'canon', rz=rz)
 
 
-def manche_a_air(p, x, y, z, h=0.45):
-    """Ventilation : un tube et son pavillon tourné vers l'avant."""
-    p.tube((x, y, z), (x, y, z + h), 0.07, 'gris', cotes=8)
-    p.tube((x - 0.04, y, z + h), (x + 0.16, y, z + h + 0.03), 0.09, 'gris', r2=0.13, cotes=10)
-    p.tube((x + 0.155, y, z + h + 0.03), (x + 0.165, y, z + h + 0.03), 0.11, 'noir', cotes=10)
-
-
-def radeau(p, x, y, z, rz=0.0):
-    """Radeau de sauvetage empilé."""
-    p.boite((x, y, z + 0.06), (0.5, 0.26, 0.11), 'toile', rz=rz, biseau=0.045)
-    p.boite((x, y, z + 0.17), (0.5, 0.26, 0.11), 'toile', rz=rz, biseau=0.045)
-
-
 def ancre(p, coque, x, z, e=1.0):
     """Ancre à pattes, plaquée sur la coque sous son écubier."""
     for cote in (1, -1):
@@ -451,11 +420,6 @@ def ancre(p, coque, x, z, e=1.0):
         for d in (1, -1):
             p.boite((x + d * 0.14 * e, y, z + 0.03 * e), (0.06 * e, 0.06, 0.2 * e), 'canon', ry=d * 0.35)
         p.tube((x, y - cote * 0.1, z + 0.38 * e), (x, y + cote * 0.06, z + 0.38 * e), 0.11 * e, 'noir', cotes=10)
-
-
-def symetrique(points):
-    """Contour complet à partir de sa moitié gauche (y > 0)."""
-    return points + [(x, -y) for x, y in reversed(points)]
 
 
 def avion(p, x, y, z, rz=0.0, plie=False):
@@ -503,13 +467,6 @@ def activer(ob):
     bpy.context.view_layer.objects.active = ob
 
 
-def nettoyer_materiaux(objets):
-    """Retire de chaque objet les matériaux qu'il n'utilise pas."""
-    for ob in objets:
-        activer(ob)
-        bpy.ops.object.material_slot_remove_unused()
-
-
 def utiliser_gpu():
     """Calcule sur la carte graphique NVIDIA si elle est là (beaucoup plus rapide)."""
     try:
@@ -544,33 +501,6 @@ def ombres_de_contact(objets, echantillons=32):
         v[:, :3] = 0.35 + 0.65 * np.clip(v[:, :3], 0, 1)  # jamais tout noir
         v[:, 3] = 1
         ombre.data.foreach_set('color', v.ravel())
-
-
-def demarrer(nom):
-    """Scène vide, matériaux et objet racine du navire."""
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    racine = bpy.data.objects.new(nom, None)
-    bpy.context.scene.collection.objects.link(racine)
-    return palette(), racine
-
-
-def finir(fichier, racine, objets):
-    """Ombres, fusion (version légère) et export vers public/modeles."""
-    if LEGER:
-        bpy.context.view_layer.update()
-        activer(objets[0])
-        for ob in objets:
-            ob.select_set(True)
-        bpy.ops.object.join()
-        objets = objets[:1]
-    nettoyer_materiaux(objets)
-    ombres_de_contact(objets)
-    triangles = sum(len(p.vertices) - 2 for o in objets for p in o.data.polygons)
-    dossier = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'modeles')
-    os.makedirs(dossier, exist_ok=True)
-    sortie = os.path.abspath(os.path.join(dossier, fichier + ('-leger' if LEGER else '') + '.glb'))
-    exporter(racine, sortie)
-    print(f'OK {os.path.basename(sortie)} : {triangles} triangles, {os.path.getsize(sortie) // 1024} Ko')
 
 
 def exporter(racine, chemin):

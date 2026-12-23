@@ -105,6 +105,9 @@
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full border-2 border-encre"></span>Eau détectée</span>
                     </template>
                 </div>
+                <div class="hud !p-1 flex motion-reduce:hidden">
+                    <button type="button" class="onglet" :class="cinema && 'onglet-actif'" :aria-pressed="cinema" @click="basculerCinema()" title="La caméra suit tes obus (environ 1,5 s de plus par tir)">Cinéma</button>
+                </div>
                 <button type="button" class="hud !p-0 w-10 h-10 font-titre text-lg hover:text-encre" aria-label="Aide" @click="aide = 0">?</button>
             </div>
 
