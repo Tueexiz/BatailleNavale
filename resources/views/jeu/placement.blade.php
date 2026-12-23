@@ -7,6 +7,7 @@
 
     <div x-data="placement(@js([
         'taille' => $partie->taille_grille,
+        'numero' => $partie->id, // le temps qu'il fait en dépend
         'flotte' => $flotte,
         'url' => route('parties.placement.valider', $partie),
         'allies' => $allies,
@@ -19,22 +20,22 @@
     ]))" class="xl:relative xl:h-dvh xl:min-h-[640px] xl:overflow-hidden">
 
         {{-- Scène 3D : toute la page sur grand écran, les panneaux flottent par-dessus --}}
-        <div class="relative h-[68dvh] min-h-[460px] xl:absolute xl:inset-0 xl:h-auto overflow-hidden">
+        <div class="scene-mer relative h-[68dvh] min-h-[460px] xl:absolute xl:inset-0 xl:h-auto overflow-hidden">
             <div x-ref="scene" class="absolute inset-0"
                  :class="glisse?.bouge ? 'cursor-grabbing' : (survole ? 'cursor-grab' : 'cursor-pointer')"></div>
 
             {{-- Que faire maintenant ? --}}
-            <div class="absolute top-3 inset-x-3 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex justify-center pointer-events-none text-center">
+            <div class="interface absolute top-3 inset-x-3 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex justify-center pointer-events-none text-center">
                 <div class="hud !px-7 min-w-[19rem] max-w-xl" role="status">
                     <p class="font-titre text-2xl sm:text-3xl leading-tight text-encre" x-text="titre"></p>
                     <p class="text-sm mt-0.5" :class="erreur || (glisse?.bouge && !placeOk) ? 'text-braise' : 'text-encre/80'" x-text="erreur ?? consigne"></p>
                 </div>
             </div>
 
-            <p x-show="!pret" class="absolute inset-0 grid place-items-center">Mise à l'eau…</p>
+            <p x-show="!pret && voile === 'absent'" x-cloak class="absolute inset-0 grid place-items-center">Mise à l'eau…</p>
 
             {{-- Les deux étapes, les outils, et le bouton qui annonce la suite --}}
-            <div class="absolute bottom-3 inset-x-3 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex flex-wrap items-center justify-center gap-2">
+            <div class="interface absolute bottom-3 inset-x-3 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex flex-wrap items-center justify-center gap-2">
                 <div class="hud !p-1 flex" role="group" aria-label="Étapes du placement">
                     <button type="button" class="onglet" :class="etape === 'navires' && 'onglet-actif'" :aria-pressed="etape === 'navires'" @click="allerA('navires')"
                             x-text="`1. Flotte ${poses.length}/${navires.length}`"></button>
@@ -52,7 +53,7 @@
         </div>
 
         {{-- À gauche : les navires à glisser sur la grille --}}
-        <aside class="colonne xl:left-3">
+        <aside class="interface colonne xl:left-3">
             <section class="hud">
                 <h2 class="hud-titre">Ta flotte</h2>
                 <ul class="mt-2 space-y-1.5">
@@ -84,7 +85,7 @@
 
         {{-- À droite, en ligne seulement : chrono et coéquipiers --}}
         @if ($enLigne)
-            <aside class="colonne xl:right-3">
+            <aside class="interface colonne xl:right-3">
                 <section class="hud" x-show="chrono">@include('jeu.partials.chrono-placement')</section>
                 @if ($partie->mode === 'equipe')
                     {{-- Mode équipe : grille commune, on ne pose pas sur les navires des coéquipiers --}}
@@ -101,5 +102,7 @@
                 @endif
             </aside>
         @endif
+
+        <x-mise-a-leau />
     </div>
 </x-app-layout>

@@ -99,6 +99,7 @@ export class Effets3D {
         this.animations = []; // effets en cours : { debut, duree, maj, finir }
         this.foyers = []; // endroits qui brûlent : { position, force }
         this.temps = 0;
+        this.vitesse = 1; // < 1 pendant le ralenti (Scene3D.ralentir)
 
         // Un seul éclair de lumière, réutilisé par toutes les explosions
         this.eclair = new THREE.PointLight(0xffa050, 0, 9, 1.6);
@@ -108,12 +109,13 @@ export class Effets3D {
 
     /**
      * Joue une animation de `duree` secondes ; maj(p) reçoit l'avancement de 0 à 1.
-     * Onglet caché : le navigateur arrête le rendu. Le setTimeout évite que le jeu reste bloqué.
+     * Onglet caché : le navigateur arrête le rendu. Le minuteur de secours évite que le jeu reste bloqué.
      */
     jouer(duree, maj) {
         return new Promise((finir) => {
             this.animations.push({ debut: this.temps, duree, maj, finir });
-            setTimeout(finir, duree * 1000 + 400);
+            const secours = () => (this.vitesse < 1 && !document.hidden ? setTimeout(secours, 500) : finir()); // au ralenti, on patiente
+            setTimeout(secours, duree * 1000 + 400);
         });
     }
 
@@ -180,7 +182,7 @@ export class Effets3D {
     /** Taille des particules en pixels : dépend de la hauteur de l'image et de l'angle de vue. */
     redimensionner(hauteurPixels, angleDeVue) {
         const echelle = hauteurPixels / (2 * Math.tan(THREE.MathUtils.degToRad(angleDeVue) / 2));
-        this.feux.materiau.uniforms.hauteur.value = echelle;
+        this.echelle = this.feux.materiau.uniforms.hauteur.value = echelle;
     }
 }
 

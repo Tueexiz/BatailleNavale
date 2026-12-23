@@ -929,6 +929,7 @@ class MoteurDeJeu
             'x' => $navire->x,
             'y' => $navire->y,
             'orientation' => $navire->orientation,
+            'bateau' => $navire->bateau?->nom, // acheté à la boutique : il a son propre modèle 3D
         ];
     }
 

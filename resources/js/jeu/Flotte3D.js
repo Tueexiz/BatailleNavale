@@ -28,6 +28,18 @@ function chargerModele(fichier) {
     return modeles.get(fichier);
 }
 
+/** Demande des modèles à l'avance (placement : les navires ne sont pas encore sur la grille). */
+export function precharger(fichiers) {
+    fichiers.forEach((fichier) => chargerModele(fichier).catch(() => {})); // l'erreur s'affichera quand on s'en servira
+}
+
+/** Attend tous les modèles demandés jusqu'ici. suivi(part) : 0 → 1. */
+export async function modelesArrives(suivi = () => {}) {
+    const liste = [...modeles.values()];
+    let arrives = 0;
+    await Promise.allSettled(liste.map((modele) => modele.finally(() => suivi(++arrives / liste.length))));
+}
+
 /** Variante d'un matériau : bleutée (coéquipier) ou noircie par le feu (coulé). */
 function repeindre(materiau, aspect) {
     if (aspect === 'normal') return materiau;

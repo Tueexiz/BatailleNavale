@@ -12,15 +12,17 @@
  * Cliquer un navire posé le fait tourner. Le lâcher hors de la grille le retire.
  */
 import { NB_CAISSES, casesDuNavire, debutDuNavire, pivoter, placementValide } from './reglesPlacement';
+import { chargement } from './chargement';
 import { chronoPlacement } from './chronoPlacement';
 import { iconeNavire } from './modeles';
+import { sons } from './anime/Sons';
 
 const auHasard = (max) => Math.floor(Math.random() * max);
 /** Ensemble des cases "x,y" occupées par une liste de navires. */
 const casesPrises = (navires) =>
     new Set(navires.flatMap((n) => casesDuNavire(n.x, n.y, n.taille, n.orientation)).map(([x, y]) => `${x},${y}`));
 
-export function placement({ taille = 10, flotte, url, allies = { navires: [], caisses: [], joueurs: [] }, urlAllies = null, partieId = null, chrono = null, urlPartie = null }) {
+export function placement({ taille = 10, flotte, url, allies = { navires: [], caisses: [], joueurs: [] }, urlAllies = null, partieId = null, chrono = null, urlPartie = null, numero = null }) {
     // La scène 3D est gardée HORS de l'état Alpine : Alpine rendrait réactifs
     // tous les objets Three.js, ce qui est lent et inutile.
     let scene = null;
@@ -46,6 +48,7 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
         iconeNavire,
         // Chrono de placement (en ligne) : compte à rebours, puis placement automatique par le serveur
         ...chronoPlacement(chrono),
+        ...chargement(), // écran de chargement
 
         get poses() {
             return this.navires.filter((n) => n.pose);
@@ -99,23 +102,27 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
         // Appelée automatiquement par Alpine au chargement du composant.
         // import() dynamique : Three.js n'est téléchargé que sur cette page.
         async init() {
-            const module3D = await import('./Scene3D');
-            COULEURS = module3D.COULEURS;
-            await document.fonts.load('600 56px Archivo').catch(() => {}); // police des lettres A, B, C…
-            const panneauDroit = Boolean(urlAllies); // en ligne : chrono et coéquipiers
-            scene = new module3D.Scene3D(this.$refs.scene, taille, {
-                vue: 'alliee',
-                ecart: 6,
-                plongee: true,
-                // Place prise par les panneaux, en pixels
-                marges: () => (window.innerWidth >= 1280
-                    ? { haut: 112, bas: 76, gauche: 300, droite: panneauDroit ? 300 : 20 }
-                    : { haut: 110, bas: 150, gauche: 12, droite: 12 }),
-            });
-            scene.onSurvol = (c) => this.survoler(c);
-            scene.onClic = (c) => this.cliquer(c);
-            scene.onAppui = (c, evenement) => this.attraperSurLaGrille(c, evenement);
-            this.dessiner();
+            await this.charger((module3D) => {
+                COULEURS = module3D.COULEURS;
+                const panneauDroit = Boolean(urlAllies); // en ligne : chrono et coéquipiers
+                scene = new module3D.Scene3D(this.$refs.scene, taille, {
+                    vue: 'alliee',
+                    ecart: 6,
+                    plongee: true,
+                    ambiance: module3D.ambianceDe(numero),
+                    // Place prise par les panneaux, en pixels
+                    marges: () => (window.innerWidth >= 1280
+                        ? { haut: 112, bas: 76, gauche: 300, droite: panneauDroit ? 300 : 20 }
+                        : { haut: 110, bas: 150, gauche: 12, droite: 12 }),
+                });
+                scene.precharger(flotte);
+                scene.onSurvol = (c) => this.survoler(c);
+                scene.onClic = (c) => this.cliquer(c);
+                scene.onAppui = (c, evenement) => this.attraperSurLaGrille(c, evenement);
+                this.dessiner();
+                sons.demarrer(module3D.AMBIANCES[module3D.ambianceDe(numero)].sons);
+                return scene;
+            }, { style: 'mise-a-leau', numero, bateaux: Object.fromEntries(flotte.map((n) => [n.nom, n.bateau])) });
             this.pret = true;
 
             // Partie en ligne : on écoute les validations des autres joueurs, et le départ de la partie
@@ -134,6 +141,7 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
             window.addEventListener('pointercancel', () => this.annulerGlisser());
             window.addEventListener('keydown', (e) => {
                 if (e.key === 'r' || e.key === 'R') this.tourner();
+                if (e.key === 'm' || e.key === 'M') sons.couper(!sons.coupe);
                 if (e.key === 'Escape') this.annulerGlisser();
             });
             this.$refs.scene.addEventListener('contextmenu', (e) => {

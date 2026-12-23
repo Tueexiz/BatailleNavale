@@ -2,7 +2,7 @@
      chapitres : [cle => ['nom' => 'Sonar', 'mot' => ['SONAR'], 'vue' => 'accueil', 'note' => 'niveau 3', 'groupe' => 'Armes']]
      Le slot contient un bloc <x-vitrine-texte cle="..."> par chapitre. Voir vitrine() dans fondMer.js --}}
 @props(['titre', 'chapitres'])
-<div x-data="vitrine(@js(['chapitres' => collect($chapitres)->map(fn ($c) => ['mot' => $c['mot'], 'vue' => $c['vue'] ?? 'accueil'])]))" class="vitrine">
+<div x-data="vitrine(@js(['chapitres' => collect($chapitres)->map(fn ($c) => ['mot' => $c['mot'], 'vue' => $c['vue'] ?? 'accueil', 'bateau' => $c['bateau'] ?? null])]))" class="vitrine">
     <div x-ref="scene" class="absolute inset-0" aria-hidden="true"></div>
     <div class="voile-bas"></div>
     <h1 class="sr-only">{{ $titre }}</h1>

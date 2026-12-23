@@ -10,20 +10,21 @@ import gsap from 'gsap';
 
 export class Lettres {
     /** @param monde { scene, renderer, uniforms } : la scène, et les réglages du shader de la mer */
-    constructor(monde, { z = -6.5, largeur = 15, hauteurMax = 6, epaisseur = 0.7, couleur = '#f3efe6' } = {}) {
+    constructor(monde, { x = 0, z = -6.5, largeur = 15, hauteurMax = 6, epaisseur = 0.7, couleur = '#f3efe6' } = {}) {
         Object.assign(this, { monde, largeur, hauteurMax, epaisseur });
         this.groupe = new THREE.Group();
-        this.groupe.position.z = z - epaisseur;
+        this.groupe.position.set(x, 0, z - epaisseur);
         monde.scene.add(this.groupe);
         this.matiere = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.6, envMapIntensity: 0.9, emissive: couleur, emissiveIntensity: 0.14 });
         this.blanc = new THREE.MeshBasicMaterial({ color: '#ffffff' });
         const demi = largeur / 2 + 1, haut = hauteurMax + 1;
         this.oeil = new THREE.OrthographicCamera(-demi, demi, haut, 0, 0.1, 30);
-        this.oeil.position.z = z + 10;
+        this.oeil.position.set(x, 0, z + 10);
         this.oeil.layers.set(1);
         this.photo = new THREE.WebGLRenderTarget(1024, 512, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
         monde.uniforms.masque.value = this.photo.texture;
         monde.uniforms.lettres.value.set(z, demi, haut, epaisseur);
+        monde.uniforms.lettresX.value = x;
         this.actives = [];
     }
 
@@ -48,6 +49,19 @@ export class Lettres {
             gsap.to(l.position, { y, duration: 1.5 * d, delay: attente + i * 0.045 * d, ease: 'expo.out' });
             gsap.to(l.rotation, { z: 0, duration: 1.8 * d, delay: attente + i * 0.045 * d, ease: 'expo.out' });
         }
+    }
+
+    /** Pose les lettres sans les animer : c'est l'appelant qui s'en charge (voir anime/Cinematique.js). */
+    composer(lignes) {
+        return (this.actives = this.#composer(lignes));
+    }
+
+    retirer() {
+        this.monde.scene.remove(this.groupe);
+        this.monde.uniforms.lettres.value.w = 0; // la mer ne les reflète plus
+        this.actives.forEach((l) => l.geometry.dispose());
+        this.actives = [];
+        this.photo.dispose();
     }
 
     /** Chaque ligne est étirée à la même largeur, comme sur une affiche. */

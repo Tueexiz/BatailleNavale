@@ -1,6 +1,6 @@
 """
 La flotte, façon film d'animation : navires ronds, trapus et colorés, avec un équipage.
-Lancer depuis la racine du projet (un ou plusieurs noms, voir MODELES en bas) :
+Lancer depuis la racine du projet (un ou plusieurs noms, voir MODELES et LOOKS en bas) :
   blender --background --factory-startup --python scripts/blender/flotte.py -- cuirasse [--leger]
 
 Repère : comme outils.py (X = proue, Z = 0 à la flottaison, 10 unités = 1 case).
@@ -25,6 +25,7 @@ COULEURS = {  # les 3 couleurs du site (bleu, blanc cassé, rose) et leurs voisi
     'marine': '#1f4a63', 'bleu': '#5fa3ba', 'ciel': '#a9d3df', 'ardoise': '#47708a',
     'creme': '#f6efdf', 'rose': '#e0357f', 'corail': '#f07f9f', 'miel': '#d9a45f', 'brun': '#8a5a38',
     'nuit': '#16303f', 'acier': '#7f98a5', 'peau': '#f2bd95', 'jaune': '#f4c44e', 'dauphin': '#5d8fa8',
+    'beton': '#b9b8ad', 'poutre': '#6d4c36', 'acier_cale': '#3f667c',
 }
 
 
@@ -58,6 +59,10 @@ def palette():
     mats['teck'] = materiau('teck', (1, 1, 1), 0.0, 0.7, (bois, bois), relief=0.0)
     mats['pont'] = mats['teck']
     mats['vitre'] = materiau('vitre', lineaire('#12394d'), 0.0, 0.08)
+    if 'lueur' in COULEURS:  # une peinture qui éclaire (Abysse, projecteurs de la cale)
+        bsdf = next(n for n in mats['lueur'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        bsdf.inputs['Emission Color'].default_value = (*lineaire(COULEURS['lueur']), 1)
+        bsdf.inputs['Emission Strength'].default_value = 1.0
     return mats
 
 
@@ -481,6 +486,7 @@ def cuirasse():
     objets += marin('Marin_1', M, R, 14.2, 0.9, k.z_pont(14.2), 0.4, salut=True)
     objets += marin('Marin_2', M, R, -15.2, -1.0, P, 2.6)
     objets += marin('Marin_3', M, R, 4.95, 0, P + 1.3, 0)
+    decorer(c, k, P, M, R, objets)
     return 'cuirasse', R, [c.finir_piece(R)] + objets
 
 
@@ -547,6 +553,7 @@ def porte_avions():
     objets += marin('Marin_1', M, R, 10.2, 1.7, V, 3.4, salut=True)
     objets += marin('Marin_2', M, R, -6.4, 1.0, V, 1.2)
     objets += marin('Marin_3', M, R, 20.8, -1.2, V, 0.3, salut=True)
+    decorer(c, k, P, M, R, objets)
     return 'porte-avions', R, [c.finir_piece(R)] + objets
 
 
@@ -592,6 +599,7 @@ def croiseur():
     objets += drapeau('Drapeau_1', M, R, -13.33, 0, P + 2.2, 0.95)
     objets += marin('Marin_1', M, R, 11.3, 0.4, k.z_pont(11.3), 0.2, salut=True)
     objets += marin('Marin_2', M, R, -9.0, -1.4, P, -1.2)
+    decorer(c, k, P, M, R, objets)
     return 'croiseur', R, [c.finir_piece(R)] + objets
 
 
@@ -634,6 +642,7 @@ def torpilleur():
     objets += radar('Radar_1', M, R, 0.45, 0, P + 3.15, 0.7)
     objets += drapeau('Drapeau_1', M, R, -8.53, 0, P + 1.7, 0.85)
     objets += marin('Marin_1', M, R, -6.0, -0.9 + 1.9, P, 1.4, 0.95, salut=True)
+    decorer(c, k, P, M, R, objets)
     return 'torpilleur', R, [c.finir_piece(R)] + objets
 
 
@@ -684,7 +693,238 @@ def sous_marin():
     objets = tourelle('Tourelle_A', M, R, 4.6, PONT + 0.1, 1, 1, 0.72)
     objets += drapeau('Drapeau_1', M, R, -0.6, 0.35, PONT + 4.05, 0.7)
     objets += marin('Marin_1', M, R, -3.4, 0, PONT + 0.12, 2.9, 0.95, salut=True)
+    decorer(c, None, PONT, M, R, objets)
     return 'sous-marin', R, [c.finir_piece(R)] + objets
+
+
+# ---------------------------------------------------------------- Les bateaux de la boutique
+
+
+def decorer(c, k, P, M, R, objets):
+    """Bateau de la boutique : ses pièces en plus (voir LOOKS). Navire de base : rien."""
+    if LOOK:
+        LOOK(c, k, P, M, R, objets)
+
+
+def filet(c, k, x0, x1, hauteur, mat, r=0.06, n=40):
+    """Un trait fin qui suit les deux flancs. hauteur(t) : z, pour t de 0 à 1."""
+    n = n // 2 if LEGER else n
+    for cote in (1, -1):
+        prec = None
+        for i in range(n + 1):
+            x = x0 + (x1 - x0) * i / n
+            z = hauteur(i / n) if callable(hauteur) else hauteur
+            q = Vector((x, cote * (k.bord(x, z) + 0.02), z))
+            if prec:
+                c.tube(prec, q, r, mat, cotes=6)
+            prec = q
+
+
+def peindre_livree(objets, coupes, regle):
+    """
+    La livrée : le navire entier est coupé net par des plans, puis chaque facette est repeinte.
+    Les motifs traversent donc coque, passerelle et tourelles sans se décaler, comme une vraie peinture.
+    coupes = [(point, normale, matières coupées), ...]   regle(x, y, z, matière, pièce) → nouvelle matière
+    """
+    bpy.context.view_layer.update()
+    for ob in objets:
+        noms = [m.name for m in ob.data.materials]
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.transform(bm, matrix=ob.matrix_world, verts=bm.verts)
+        for point, normale, cibles in coupes:
+            faces = [f for f in bm.faces if noms[f.material_index] in cibles]
+            geo = {e for f in faces for e in (f, *f.edges, *f.verts)}
+            bmesh.ops.bisect_plane(bm, geom=list(geo), dist=1e-3, plane_co=point, plane_no=normale)
+        for f in bm.faces:
+            f.material_index = noms.index(regle(*f.calc_center_median(), noms[f.material_index], ob.name))
+        bmesh.ops.transform(bm, matrix=ob.matrix_world.inverted(), verts=bm.verts)
+        bm.to_mesh(ob.data)
+        bm.free()
+
+
+def oblique(x, pente, mats):
+    """Plan de coupe vertical en travers, penché : il passe par x au niveau de l'eau et avance de `pente` par unité de hauteur."""
+    return (x, 0, 0), (1, 0, -pente), mats
+
+
+def mistral(c, k, P, M, R, objets):
+    """La vedette rapide : arceau radar profilé, prises d'air, deux turbines."""
+    for s in (1, -1):
+        c.rond((-2.3, s * 1.12, P + 1.75), (0.75, 0.2, 2.1), 'creme', 0.09, ry=-0.5, detail=False)
+        c.rond((-0.5, s * 1.5, P + 0.62), (1.5, 0.22, 0.42), 'marine', 0.1, ry=0.1, detail=False)
+        c.tube((-9.3, s * 0.8, 0.5), (-8.2, s * 0.8, 0.55), 0.46, 'acier', r2=0.4, cotes=20)
+        c.tube((-9.34, s * 0.8, 0.5), (-9.1, s * 0.8, 0.5), 0.34, 'nuit', cotes=18)
+    c.rond((-2.85, 0, P + 2.72), (0.9, 2.5, 0.2), 'creme', 0.09, detail=False)
+    c.tube((-2.85, 0, P + 2.8), (-2.85, 0, P + 3.0), 0.5, 'marine', r2=0.44, cotes=20)
+
+
+def tempete(c, k, P, M, R, objets):
+    """Le croiseur camouflé : mâts d'antennes, brise-lames."""
+    for y in (0.62, -0.62):
+        c.tube((-4.75, y, P + 1.0), (-4.95, y * 0.35, P + 4.6), 0.1, 'acier', r2=0.06, cotes=8)
+    for h, l in ((2.4, 0.62), (3.3, 0.46), (4.1, 0.3)):
+        c.tube((-4.86, -l, P + h), (-4.86, l, P + h), 0.05, 'acier', cotes=6)
+    c.boule((-4.95, 0, P + 4.68), 0.13, 'rose', cotes=10)
+    for s in (1, -1):
+        c.rond((9.55, s * 0.62, k.z_pont(9.55) + 0.22), (0.14, 1.5, 0.5), 'bleu', 0.05, rz=s * 0.6, detail=False)
+
+
+def abysse(c, k, P, M, R, objets):
+    """Le chasseur furtif : bulbe sonar, barres de plongée sur le kiosque, filet lumineux."""
+    c.boule((-12.7, 0, 2.75), 0.44, 'marine', (2.6, 1, 0.9), cotes=18)
+    c.rond((1.5, 0, P + 1.45), (1.25, 3.7, 0.16), 'marine', 0.07, detail=False)
+    def rayon(x):
+        t = x / 27.6 + 0.5
+        return 2.15 * math.sin(math.pi / 2 * min(1, t / 0.55)) ** 0.85 * max(0.02, 1 - max(0, (t - 0.72) / 0.28) ** 2) ** 0.5
+    n = 14 if LEGER else 40
+    for s in (1, -1):  # le filet : il court du nez à la poupe
+        prec = None
+        for i in range(n + 1):
+            x = -7.4 + 19.6 * i / n
+            r, a = rayon(x) + 0.02, 0.12 + 0.12 * lisse(4, 12, x)
+            q = Vector((x, s * r * math.cos(a), 0.05 + r * math.sin(a)))
+            if prec:
+                c.tube(prec, q, 0.055, 'lueur', cotes=6)
+            prec = q
+        for i in range(6):  # prises d'eau du sonar
+            c.rond((-6.4 + i * 0.62, s * 2.06, 1.02), (0.3, 0.14, 0.13), 'nuit', 0.04)
+
+
+def colosse(c, k, P, M, R, objets):
+    """Le cuirassé lourd : ceinture blindée rivetée, casemates, projecteurs."""
+    n = 5 if LEGER else 9
+    for i in range(n):
+        x0, x1 = (-13.6 + (j) * 26.4 / n for j in (i + 0.03, i + 0.97))
+        for s in (1, -1):
+            pas = 1 if LEGER else 3
+            for j in range(pas):  # la plaque suit la courbe de la coque
+                a, b = x0 + (x1 - x0) * j / pas, x0 + (x1 - x0) * (j + 1) / pas
+                pts = [(x, s * (k.bord(x, z) + e), z) for e in (0.17, -0.1) for x, z in ((a, 0.42), (b, 0.42), (b, 1.3), (a, 1.3))]
+                faces = [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (3, 0, 4, 7)]
+                c.maillage(pts, faces, ['ardoise'] * 6)
+            if not LEGER:
+                for j in range(4):
+                    x = x0 + (x1 - x0) * (j + 0.5) / 4
+                    for z in (0.54, 1.18):
+                        c.boule((x, s * (k.bord(x, z) + 0.17), z), 0.07, 'acier', cotes=6)
+    for s in (1, -1):
+        for x in (-5.4, 5.35):  # casemates
+            y = s * (k.demi_pont(x) - 0.75)
+            c.tube((x, y, P - 0.05), (x, y, P + 0.85), 0.78, 'creme', cotes=22)
+            c.tube((x, y, P + 0.8), (x, y, P + 0.95), 0.84, 'marine', r2=0.7, cotes=22)
+            c.tube((x + 0.3, y + s * 0.3, P + 0.45), (x + 1.35, y + s * 1.0, P + 0.62), 0.14, 'acier', r2=0.12, cotes=12)
+        c.tube((-5.1, s * 1.2, P + 1.2), (-5.1, s * 1.2, P + 2.7), 0.16, 'marine', cotes=10)  # projecteurs
+        c.tube((-5.35, s * 1.2, P + 2.95), (-4.7, s * 1.2, P + 2.95), 0.42, 'marine', cotes=18)
+        c.tube((-4.72, s * 1.2, P + 2.95), (-4.64, s * 1.2, P + 2.95), 0.35, 'jaune', cotes=18)
+
+
+def titan(c, k, P, M, R, objets):
+    """Le navire amiral : filets d'or, étrave dorée, radar à faces planes."""
+    V, T = 3.7, -3.35
+    filet(c, k, -21.5, 21.6, lambda t: 1.62 + 0.62 * lisse(0.6, 1, t), 'jaune', 0.085)
+    filet(c, k, -21.5, 19.5, 0.62, 'jaune', 0.05)
+    for s in (1, -1):  # l'étrave : deux ailes d'or très fines
+        for j in range(3):
+            c.tube((21.9 - j * 0.35, s * (k.bord(21.9 - j * 0.35, 2.3 - j * 0.3) + 0.03), 2.35 - j * 0.3),
+                   (18.7 - j * 0.9, s * (k.bord(18.7 - j * 0.9, 1.95 - j * 0.3) + 0.03), 1.95 - j * 0.3), 0.13, 'jaune', r2=0.02, cotes=8)
+    c.bloc(bulle(4.0, 1.25, 0.95, T, n=5), V + 3.5, V + 5.1, 'creme', haut=(0.72, 0.72), arrondi=0.12)
+    for rz, x, y in ((0, 0.98, 0), (math.pi / 2, 0, 0.78), (-math.pi / 2, 0, -0.78)):
+        c.rond((4.0 + x, T + y, V + 4.3), (0.1, 0.8, 0.8), 'marine', 0.04, rz=rz, detail=False)
+    c.bloc(bulle(4.0, 0.95, 0.72, T, n=5), V + 5.05, V + 5.2, 'jaune', arrondi=0.05)
+
+
+# Les livrées : (coupes, règle). Les couleurs sont dans LOOKS.
+def livree_mistral():
+    # Trois bandes obliques sur l'avant, comme les garde-côtes
+    bornes = [2.6, 4.4, 4.75, 5.15, 5.5, 5.75]
+    coupes = [oblique(x, 0.75, ('bleu', 'creme')) for x in bornes]
+
+    def regle(x, y, z, m, piece):
+        if m == 'teck':
+            return 'pont_peint'
+        if m == 'rose' and piece.startswith('Canon'):
+            return 'marine'
+        if m == 'bleu' and z < 2.6:
+            u = x - 0.75 * z
+            i = sum(u > b for b in bornes)
+            return ('bleu', 'rose', 'bleu', 'marine', 'bleu', 'rose', 'bleu')[i]
+        return m
+    return coupes, regle
+
+
+def livree_tempete():
+    # Camouflage « dazzle » : de grands éclats qui se croisent, pour tromper l'œil sur le cap et la vitesse
+    plans = [(-11.6, 1.5), (-8.4, -1.7), (-5.2, 1.1), (-2.1, -1.2), (1.4, 1.7), (4.4, -1.4), (7.1, 1.2), (9.6, -1.6)]
+    tout = ('creme', 'bleu', 'marine')
+    coupes = [oblique(x, p, tout) for x, p in plans]
+    tons = ('eclat1', 'eclat2', 'eclat3')
+
+    def regle(x, y, z, m, piece):
+        if m == 'teck':
+            return 'pont_peint'
+        if m in tout and z > 0.1:
+            i = sum((x - p * z) > a for a, p in plans)
+            return tons[i % 3]
+        return m
+    return coupes, regle
+
+
+def livree_abysse():
+    # Tuiles anéchoïques : deux noirs presque pareils, en quinconce
+    xs = [-10.5 + 1.75 * i for i in range(14)]
+    coupes = [oblique(x, 0, ('marine', 'creme')) for x in xs] + [((0, 0, 1.2), (0, 0, 1), ('marine',))]
+
+    def regle(x, y, z, m, piece):
+        if m in ('teck', 'bleu'):
+            return 'pont_peint'
+        if m in ('marine', 'creme') and z < 2.3 and abs(x) < 13:
+            i = sum(x > a for a in xs)
+            return 'tuile' if (i + (z > 1.2)) % 2 else 'marine' if m == 'marine' or z > -0.6 else 'creme'
+        return m
+    return coupes, regle
+
+
+def livree_colosse():
+    # Bandes de reconnaissance en travers de la plage avant, pour l'aviation amie
+    bornes = [12.4 + 0.75 * i for i in range(7)]
+    coupes = [((x, 0, 0), (1, 0.8, 0), ('teck',)) for x in bornes]
+
+    def regle(x, y, z, m, piece):
+        if m == 'teck':
+            i = sum(x + 0.8 * y > b for b in bornes)
+            return 'pont_peint' if i in (0, 7) else 'rose' if i % 2 else 'bande'
+        return 'laiton' if m == 'rose' and piece.startswith('Canon') else m
+    return coupes, regle
+
+
+def livree_titan():
+    def regle(x, y, z, m, piece):
+        if m == 'teck':
+            return 'pont_peint'
+        return 'quille' if m == 'rose' and z < 0.4 else m
+    return [], regle
+
+
+# nom du fichier → (navire de base, ses pièces, sa livrée, ses couleurs)
+LOOKS = {
+    'mistral': (torpilleur, mistral, livree_mistral, {
+        'bleu': '#eef1f0', 'creme': '#e3e8e8', 'rose': '#e2552b', 'marine': '#16283a', 'ciel': '#b9c4c9', 'pont_peint': '#8d999f',
+        'miel': '#5b6870', 'brun': '#3a4650', 'jaune': '#e2552b'}),
+    'tempete': (croiseur, tempete, livree_tempete, {
+        'creme': '#c3cbcf', 'bleu': '#7c8d99', 'marine': '#26323c', 'rose': '#1f2a33', 'ciel': '#93a1aa', 'jaune': '#3fa9f5', 'pont_peint': '#5a6872',
+        'eclat1': '#dfe4e5', 'eclat2': '#1f2b35', 'eclat3': '#7590a3', 'miel': '#64727c', 'brun': '#3a4650', 'acier': '#55646f'}),
+    'abysse': (sous_marin, abysse, livree_abysse, {
+        'marine': '#1b2a30', 'creme': '#101a1f', 'bleu': '#22343b', 'rose': '#24373f', 'jaune': '#b0793f', 'tuile': '#23353c', 'pont_peint': '#141f24',
+        'lueur': '#52e6d2', 'acier': '#4a5a61', 'corail': '#b0793f'}),
+    'colosse': (cuirasse, colosse, livree_colosse, {
+        'marine': '#353f47', 'creme': '#77838a', 'rose': '#7d2622', 'ciel': '#5b666d', 'ardoise': '#2a3238', 'bleu': '#5b666d', 'jaune': '#ffd98a',
+        'acier': '#566169', 'laiton': '#b58a45', 'bande': '#d9d6cc', 'pont_peint': '#7a5b41', 'miel': '#8f6d45', 'brun': '#4c3626'}),
+    'titan': (porte_avions, titan, livree_titan, {
+        'ardoise': '#1c2126', 'creme': '#ece5d6', 'rose': '#b98c42', 'quille': '#5c1a22', 'marine': '#14181c', 'ciel': '#3a4148', 'jaune': '#c89a4a', 'bleu': '#262c32',
+        'pont_peint': '#4a3a2c', 'corail': '#c89a4a', 'miel': '#5b4630', 'brun': '#2f251b'}),
+}
+LOOK = None  # les pièces du bateau de la boutique en cours de fabrication
 
 
 # ---------------------------------------------------------------- Le reste du décor
@@ -740,7 +980,95 @@ def naufrage():
     return 'naufrage', R, [c.finir_piece(R)]
 
 
-MODELES = {'cuirasse': cuirasse, 'porte-avions': porte_avions, 'croiseur': croiseur, 'torpilleur': torpilleur, 'sous-marin': sous_marin,
+def cale():
+    """
+    La cale de lancement : rampe et rails, quais, portiques, grue, hangar. X = le sens du départ,
+    l'eau commence en X = 0. Le navire glisse dans l'axe, quille sur les rails (voir anime/Cinematique.js).
+    """
+    M, R = socle_navire('Cale')
+    c = Forme('Coque', M)
+    pente, L, quai = 0.14, 92, 4.4
+    sol = lambda x: -1.75 - pente * x
+    for i in range(20):  # la rampe, par tronçons
+        x0, x1 = -L + i * 5, -L + i * 5 + 4.9
+        pts = [(x, y, z) for x in (x0, x1) for y in (-6, 6) for z in (-6, sol(x))]
+        c.maillage(pts, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3), (0, 2, 6, 4)], ['beton'] * 6)
+    for i in range(34):  # traverses et rails
+        x = -L + 2 + i * 2.8
+        c.rond((x, 0, sol(x) + 0.12), (0.8, 9.4, 0.4), 'poutre', 0.08, ry=math.atan(pente), detail=False)
+    for y in (-2.3, 2.3):
+        c.tube((-L, y, sol(-L) + 0.45), (7, y, sol(7) + 0.45), 0.2, 'nuit', cotes=8)
+    for s in (1, -1):  # les quais
+        c.rond((-L / 2 - 4, s * 13.2, quai - 6), (L - 6, 14.4, 12), 'beton', 0.35, detail=False)
+        c.rond((-L / 2 - 4, s * 6.3, quai + 0.12), (L - 6, 0.8, 0.5), 'creme', 0.14, detail=False)
+        c.rond((-7.2, s * 13.2, quai + 0.12), (0.8, 14.4, 0.5), 'creme', 0.14, detail=False)
+        for i in range(5):  # défenses en pneus sur le nez du quai
+            c.tore((-6.4, s * (7.55 + i * 2.27), 2.4), 0.78, 0.34, 'nuit', (1, 0, 0), cotes=20)
+        c.rond((-6.95, s * 13.2, 0.1), (0.5, 14.5, 1.5), 'nuit', 0.1, detail=False)  # la marque de la marée
+        for i in range(7):  # pieux de bois, et bandes de danger au bord du quai
+            c.tube((-6.5, s * (6.4 + i * 2.27), -3), (-6.5, s * (6.4 + i * 2.27), quai + 0.7), 0.4, 'poutre', r2=0.36, cotes=12)
+            c.tube((-6.5, s * (6.4 + i * 2.27), quai + 0.68), (-6.5, s * (6.4 + i * 2.27), quai + 0.8), 0.42, 'creme', cotes=12)
+        for i in range(12):
+            c.rond((-7.7, s * (6.6 + i * 1.2), quai + 0.36), (0.75, 0.62, 0.06), 'nuit', 0.02, rz=0.5, detail=False)
+        for x in (-10, -24, -38):
+            for d in (0, 1.0):
+                c.tube((x + d, s * 7.6, quai), (x + d, s * 7.6, quai + 0.75), 0.3, 'nuit', cotes=12)
+                c.boule((x + d, s * 7.6, quai + 0.8), 0.42, 'nuit', (1, 1, 0.55), cotes=12)
+    H, Y = 27, 8.6  # les portiques : le navire passe dessous, l'un après l'autre
+    for i, x in enumerate((-13, -28, -43, -58, -73)):
+        for s in (1, -1):
+            for d in (-0.9, 0.9):
+                c.tube((x + d, s * Y, quai), (x + d * 0.6, s * (Y - 0.5), H), 0.34, 'acier_cale', cotes=8)
+            for k in range(7):  # croisillons
+                z0, z1, e = quai + k * 3.1, quai + (k + 1) * 3.1, 1 if k % 2 else -1
+                c.tube((x - 0.9 * e, s * Y, z0), (x + 0.9 * e, s * Y, z1), 0.14, 'acier_cale', cotes=6)
+            c.rond((x, s * Y, quai + 0.6), (3.0, 1.7, 1.2), 'marine', 0.2, detail=False)
+            c.tube((x + 1.0, s * (Y - 1.6), H - 0.6), (x + 1.7, s * (Y - 2.0), H - 1.9), 0.4, 'marine', r2=0.85, cotes=16)  # projecteur
+            c.boule((x + 1.72, s * (Y - 2.0), H - 1.95), 0.62, 'lueur', (0.6, 1, 0.6), cotes=14)
+        for z in (H, H + 2.2):
+            c.rond((x, 0, z), (1.5 if z == H else 0.7, 2 * Y + 2.2, 0.55), 'acier_cale', 0.12, detail=False)
+        for k in range(8):
+            y0, y1, e = -Y + k * 2.15, -Y + (k + 1) * 2.15, k % 2
+            c.tube((x, y0, H + 2.2 * e), (x, y1, H + 2.2 * (1 - e)), 0.16, 'acier_cale', cotes=6)
+    for s in (1, -1):
+        c.rond((-43, s * (Y - 0.4), H + 0.1), (62, 0.5, 0.7), 'acier_cale', 0.1, detail=False)
+    c.rond((-L - 6, 0, 18), (14, 38, 36), 'ardoise', 0.5, detail=False)  # le hangar, au bout
+    c.rond((-L + 1.0, 0, 16), (0.6, 22, 27), 'nuit', 0.3, detail=False)
+    for y in range(-18, 19, 3):
+        if abs(y) > 11:
+            c.rond((-L + 1.1, y, 18), (0.35, 0.5, 34), 'marine', 0.1, detail=False)
+    c.rond((-L + 1.2, 0, 32), (0.5, 24, 3.4), 'creme', 0.2, detail=False)
+    x, y = -20, 17  # la grue, sur le quai
+    c.rond((x, y, quai + 1.2), (5, 5, 2.4), 'marine', 0.3, detail=False)
+    for dx in (-1.4, 1.4):
+        for dy in (-1.4, 1.4):
+            c.tube((x + dx, y + dy, quai + 2), (x + dx * 0.7, y + dy * 0.7, 34), 0.3, 'rose', cotes=8)
+    for k in range(9):
+        z, e = quai + 2.5 + k * 3, 1 if k % 2 else -1
+        for s in (1, -1):
+            c.tube((x - 1.2 * e, y + s * 1.2, z), (x + 1.2 * e, y + s * 1.1, z + 3), 0.13, 'rose', cotes=6)
+            c.tube((x + s * 1.2, y - 1.2 * e, z), (x + s * 1.1, y + 1.2 * e, z + 3), 0.13, 'rose', cotes=6)
+    c.rond((x, y, 35.5), (4, 3.6, 3), 'creme', 0.4, detail=False)
+    c.rond((x + 2.02, y, 35.8), (0.12, 2.6, 1.6), 'vitre', 0.05, detail=False)
+    fleche = lambda t, h: Vector((x + 1.5 * t, y + 9 - 34 * t, 37.6 + 0.8 * t + h * 1.9))
+    for h in (0, 1):
+        c.tube(fleche(0, h), fleche(1, h), 0.24, 'rose', cotes=8)
+    for k in range(17):
+        c.tube(fleche(k / 17, k % 2), fleche((k + 1) / 17, (k + 1) % 2), 0.12, 'rose', cotes=6)
+    c.rond((x, y + 7.6, 36.2), (3, 3, 3), 'ardoise', 0.3, detail=False)
+    c.tube((x + 1.2, y - 20, 38), (x + 1.2, y - 20, 32), 0.08, 'nuit', cotes=6)
+    c.boule((x + 1.2, y - 20, 31.4), 0.6, 'jaune', cotes=14)
+    for px, py, d in ((-14, 11.5, 1.5), (-15.8, 11.2, 1.2), (-34, 12, 1.6), (-12, -14, 1.5), (-13.8, -13, 1.3), (-47, -12, 1.6)):
+        caisson(c, px, py, quai, d, px)
+    for px, py in ((-17.5, 9.8), (-18.6, 10.3), (-17, -10.2), (-32, -10)):
+        tonneau(c, px, py, quai, 0.55, 1.4, 'marine')
+    cordage(c, -9.5, 10, quai, 0.8)
+    for px, py, rz, salut in ((-8.6, 9.0, -0.4, True), (-9.4, -9.2, 0.6, True), (-11, -8.4, 0.9, False), (-21, 8.9, -0.9, True), (-26, -8.9, 0.8, True)):
+        marin('', M, R, px, py, quai, rz, 1.25, salut, objet=False, piece=c)
+    return 'cale', R, [c.finir_piece(R)]
+
+
+MODELES = {'cale': cale, 'cuirasse': cuirasse, 'porte-avions': porte_avions, 'croiseur': croiseur, 'torpilleur': torpilleur, 'sous-marin': sous_marin,
            'caisse': caisse, 'avion': avion_seul, 'dauphin': dauphin, 'naufrage': naufrage}
 
 
@@ -759,7 +1087,7 @@ def peindre_sommets(objets, mats):
         ombre = v[:, :3].copy()
         ombre = ombre + (1 - ombre) * np.array([0.10, 0.16, 0.30])  # recoins bleus, pas noirs
         noms = [m.name for m in me.materials]
-        a_part = [n for n in ('teck', 'vitre') if n in noms]
+        a_part = [n for n in ('teck', 'vitre', 'lueur') if n in noms]
         teintes = np.array([(1, 1, 1) if n in a_part else lineaire(COULEURS[n]) for n in noms])
         indices = np.empty(len(me.polygons), dtype=np.int32)
         me.polygons.foreach_get('material_index', indices)
@@ -777,7 +1105,18 @@ def peindre_sommets(objets, mats):
 
 
 def fabriquer(nom):
-    fichier, racine, objets = MODELES[nom]()
+    global LOOK
+    couleurs = dict(COULEURS)
+    if nom in LOOKS:
+        base, LOOK, livree, robe = LOOKS[nom]
+        COULEURS.update(robe)
+        _, racine, objets = base()
+        peindre_livree(objets, *livree())
+        fichier = nom
+    else:
+        if nom == 'cale':
+            COULEURS['lueur'] = '#ffe3a6'
+        fichier, racine, objets = MODELES[nom]()
     if LEGER and len(objets) > 1:
         bpy.context.view_layer.update()
         activer(objets[0])
@@ -796,8 +1135,11 @@ def fabriquer(nom):
     os.makedirs(DOSSIER, exist_ok=True)
     sortie = os.path.join(DOSSIER, fichier + ('-leger' if LEGER else '') + '.glb')
     exporter(racine, sortie)
+    LOOK = None
+    COULEURS.clear()
+    COULEURS.update(couleurs)
     print(f'OK {fichier}{"-leger" if LEGER else ""} : {triangles} triangles, {os.path.getsize(sortie) // 1024} Ko')
 
 
-for nom in [a for a in sys.argv[sys.argv.index('--') + 1:] if not a.startswith('--')] or MODELES:
+for nom in [a for a in sys.argv[sys.argv.index('--') + 1:] if not a.startswith('--')] or [*MODELES, *LOOKS]:
     fabriquer(nom)

@@ -10,6 +10,7 @@
  * et pions savent donc à quelle hauteur est l'eau sous eux, et flottent vraiment dessus.
  */
 import * as THREE from 'three';
+import { AMBIANCES } from './anime/Ambiance';
 
 export const DIRECTION_SOLEIL = new THREE.Vector3(-0.55, 0.62, -0.5).normalize();
 
@@ -19,20 +20,23 @@ const VAGUES = [[0.5, 9, 0.075], [1.15, 5.6, 0.05], [-0.25, 3.7, 0.03], [2.1, 2.
     return { x: Math.cos(angle) * k, z: Math.sin(angle) * k, h, v: Math.sqrt(k) * 1.25 };
 });
 
+// Force des vagues : 1 = beau temps (voir anime/Ambiance.js)
+let houle = 1;
+
 /** Hauteur de l'eau au point (x, z), à l'instant t. exp(sin - 1) : crêtes pointues, creux larges. */
 export function hauteurEau(x, z, t) {
     let y = 0;
     for (const o of VAGUES) y += o.h * (2 * Math.exp(Math.sin(x * o.x + z * o.z - t * o.v) - 1) - 0.93);
-    return y;
+    return y * houle;
 }
 
 // Couleur du ciel selon la direction où l'on regarde : utilisée par le ciel ET par les reflets de la mer
 const CIEL = /* glsl */ `
-    uniform vec3 soleil;
+    uniform vec3 soleil, cielBas, cielHaut, halo;
     vec3 ciel(vec3 d) {
-        vec3 c = mix(vec3(0.40, 0.62, 0.70), vec3(0.13, 0.36, 0.56), smoothstep(0.0, 0.65, max(d.y, 0.0)));
+        vec3 c = mix(cielBas, cielHaut, smoothstep(0.0, 0.65, max(d.y, 0.0)));
         float s = max(dot(normalize(d), soleil), 0.0);
-        return c + vec3(1.0, 0.86, 0.66) * (pow(s, 8.0) * 0.22 + pow(s, 400.0) * 2.0);
+        return c + halo * (pow(s, 8.0) * 0.22 + pow(s, 400.0) * 2.0);
     }`;
 
 const VERTEX_MER = /* glsl */ `
@@ -62,7 +66,8 @@ const VERTEX_MER = /* glsl */ `
 
 const FRAGMENT_MER = /* glsl */ `
     uniform float temps;
-    uniform float portee;
+    uniform float portee, reflet, dorure, houle;
+    uniform vec3 eauCreux, eauCrete;
     uniform sampler2D vagues;
     uniform vec4 grilles[2];     // x, z du coin, taille, visibilité
     uniform vec3 traits[2];      // couleur des lignes
@@ -72,6 +77,7 @@ const FRAGMENT_MER = /* glsl */ `
     uniform float largeurs[NB];
     uniform int nbNavires;
     uniform sampler2D masque;    // silhouette des lettres géantes, vue de face (voir Lettres.js)
+    uniform float lettresX;      // leur milieu
     uniform vec4 lettres;        // z de la façade, demi-largeur, hauteur, épaisseur (0 = pas de lettres)
     varying vec3 vMonde;
     varying vec2 vPente;
@@ -79,7 +85,7 @@ const FRAGMENT_MER = /* glsl */ `
     ${CIEL}
 
     float lettre(vec3 p, float flou) {
-        vec2 uv = vec2(p.x / lettres.y * 0.5 + 0.5, p.y / lettres.z);
+        vec2 uv = vec2((p.x - lettresX) / lettres.y * 0.5 + 0.5, p.y / lettres.z);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
         return textureLod(masque, uv, flou).r;
     }
@@ -114,7 +120,8 @@ const FRAGMENT_MER = /* glsl */ `
                + ride(p, 0.83, 5.1, vec2(-0.03, 0.04)) * 0.3;
         vec2 pente = vPente * 1.5 + r * 0.2 / (1.0 + dist * 0.03);
         vec3 n = normalize(vec3(-pente.x, 1.0, -pente.y));
-        vec3 eau = mix(vec3(0.010, 0.075, 0.125), vec3(0.050, 0.245, 0.315), clamp(0.42 + vHaut * 3.2 + r.x * 0.16, 0.0, 1.0));
+        float h = vHaut / houle; // les couleurs et l'écume ne débordent pas quand la mer grossit
+        vec3 eau = mix(eauCreux, eauCrete, clamp(0.42 + h * 3.2 + r.x * 0.16, 0.0, 1.0));
 
         // 2. Ombre, puis écume au ras de chaque coque
         float ombre = 0.0, ecume = 0.0;
@@ -140,11 +147,12 @@ const FRAGMENT_MER = /* glsl */ `
         eau *= 1.0 - 0.6 * ombre;
 
         // 3. Vue de face, l'eau montre sa couleur ; vue de biais, elle reflète le ciel (effet Fresnel)
-        vec3 reflet = reflect(-o, n);
-        reflet.y = abs(reflet.y);
+        vec3 renvoi = reflect(-o, n);
+        renvoi.y = abs(renvoi.y);
         float f = 0.02 + 0.62 * pow(1.0 - max(dot(n, o), 0.0), 5.0);
-        vec3 col = mix(eau, ciel(reflet), f * (1.0 - 0.5 * ombre));
-        col += vec3(1.0, 0.9, 0.75) * pow(max(dot(reflet, soleil), 0.0), 260.0) * 0.55 * (1.0 - ombre);
+        vec3 col = mix(eau, ciel(renvoi), f * (1.0 - 0.5 * ombre));
+        col += halo * pow(max(dot(renvoi, soleil), 0.0), 260.0) * reflet * (1.0 - ombre);
+        col += halo * pow(max(dot(renvoi, soleil), 0.0), 14.0) * dorure * (1.0 - ombre); // soleil bas : l'eau se dore
 
         // Reflet des lettres : le rayon réfléchi rencontre-t-il leur façade ?
         if (lettres.w > 0.0) {
@@ -158,7 +166,7 @@ const FRAGMENT_MER = /* glsl */ `
         float eclat = 0.8 + r.x * 0.4;
         peindreGrille(col, q - grilles[0].xy, w, eclat, grilles[0], traits[0], casesA);
         peindreGrille(col, q - grilles[1].xy, w, eclat, grilles[1], traits[1], casesB);
-        ecume = max(ecume, smoothstep(0.12, 0.2, vHaut + (r.x - r.y) * 0.05) * smoothstep(0.1, 0.8, r.x * 0.9 + r.y * 0.7 + 0.25) * 0.5);
+        ecume = max(ecume, smoothstep(0.12, 0.2, h + (r.x - r.y) * 0.05) * smoothstep(0.1, 0.8, r.x * 0.9 + r.y * 0.7 + 0.25) * 0.5);
         col = mix(col, vec3(0.80, 0.88, 0.88), ecume * 0.85);
 
         // 5. Brume à l'horizon
@@ -167,6 +175,8 @@ const FRAGMENT_MER = /* glsl */ `
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
     }`;
+
+const COULEURS = ['cielBas', 'cielHaut', 'halo', 'eauCreux', 'eauCrete']; // celles que l'ambiance change
 
 export class Mer {
     /**
@@ -193,16 +203,36 @@ export class Mer {
             nbNavires: { value: 0 },
             masque: { value: null },
             lettres: { value: new THREE.Vector4(0, 1, 1, 0) },
+            lettresX: { value: 0 },
+            reflet: { value: 0 }, // éclat du soleil sur l'eau
+            dorure: { value: 0 },
+            houle: { value: 1 },
+            ...Object.fromEntries(COULEURS.map((nom) => [nom, { value: new THREE.Vector3() }])),
         };
-        const ciel = this.#creerCiel();
-
-        // Le ciel éclaire aussi les navires (reflets sur le métal) : on le "photographie" une fois
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        scene.environment = pmrem.fromScene(new THREE.Scene().add(ciel), 0, 0.1, 3000).texture;
-        pmrem.dispose();
-
+        this.scene = scene;
+        this.renderer = renderer;
+        this.ciel = this.#creerCiel();
         this.plan = this.#creerPlan(finesse);
-        scene.add(ciel, this.plan);
+        scene.add(this.plan);
+        this.habiller(AMBIANCES.jour);
+    }
+
+    /** Change le temps qu'il fait : couleurs du ciel et de l'eau, force des vagues (voir anime/Ambiance.js). */
+    habiller(ambiance) {
+        houle = ambiance.houle;
+        const { ondes, reflet } = this.uniforms;
+        ondes.value.forEach((onde, i) => (onde.z = VAGUES[i].h * houle));
+        reflet.value = ambiance.reflet;
+        this.uniforms.dorure.value = ambiance.dorure ?? 0;
+        this.uniforms.houle.value = houle;
+        COULEURS.forEach((nom) => this.uniforms[nom].value.set(...ambiance[nom]));
+
+        // Le ciel éclaire aussi les navires (reflets sur le métal) : on le "photographie"
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment?.dispose();
+        this.scene.environment = pmrem.fromScene(new THREE.Scene().add(this.ciel), 0, 0.1, 3000).texture;
+        pmrem.dispose();
+        this.scene.add(this.ciel);
     }
 
     /** Une immense sphère vue de l'intérieur. */
