@@ -26,9 +26,12 @@
  * je suis là. Le serveur répond qui est déconnecté et si je peux réclamer la victoire.
  */
 import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
+import { sons } from './anime/Sons';
+import { chargement } from './chargement';
 import { iconeNavire } from './modeles';
 import { casesDuNavire } from './reglesPlacement';
 
+const CALME = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 /** « de Moussaillon », mais « d'Amiral » (élision devant une voyelle). */
 const de = (nom) => (/^[aeiouyhàâéèêîôû]/i.test(nom) ? `d'${nom}` : `de ${nom}`);
@@ -60,6 +63,12 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         cinema: localStorage.getItem('camera-cinema') === '1', // la caméra suit mes obus (choix du joueur)
         aide: null, // numéro de la bulle d'aide affichée (null = fermée)
         iconeNavire,
+        ...chargement(), // écran de chargement
+        panneau: null, // ce qui est ouvert par-dessus la mer : 'journal' ou 'menu'
+        filtre: 'tous', // journal : 'tous', 'nous' ou 'eux'
+        tousLesTours: false, // en équipe : la liste complète des joueurs est dépliée
+        son: !sons.coupe,
+        film: false, // le tir gagnant est filmé : l'interface s'efface
 
         get monTour() {
             return this.etat.partie.monTour && !this.enCours;
@@ -112,6 +121,60 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         /** Prochaine série à débloquer (null quand elles le sont toutes). */
         get prochaineSerie() {
             return this.etat.series.find((s) => s.tirs_requis > (this.etat.moi.serie ?? 0)) ?? null;
+        },
+
+        /* ---------------- Journal ---------------- */
+
+        /** Les trois derniers tirs, toutes équipes confondues. */
+        get derniersCoups() {
+            return this.journal.filter((l) => l.coup).slice(0, 3);
+        },
+        get journalFiltre() {
+            if (this.filtre === 'tous') return this.journal;
+            return this.journal.filter((l) => l.coup && l.coup.nous === (this.filtre === 'nous'));
+        },
+        /** Un tir, sous une forme que l'interface sait montrer. */
+        decrireCoup(ev) {
+            const nous = ev.equipe === this.etat.moi.equipe;
+            return {
+                x: ev.x, y: ev.y, nous,
+                grille: nous ? 'ennemie' : 'alliee',
+                case: this.coord(ev.x, ev.y),
+                qui: this.qui(ev),
+                resultat: ev.resultat,
+                texte: { rate: 'Raté', touche: 'Touché', coule: ev.navire ? `${ev.navire.nom} coulé` : 'Coulé', caisse: 'Caisse', brouille: 'Résultat brouillé' }[ev.resultat],
+            };
+        },
+        /** Survol d'une ligne du journal : sa case s'allume sur la grille. null : on éteint. */
+        montrerCase(coup) {
+            if (coup) scene?.surligner(coup.grille, [[coup.x, coup.y]], this.COULEURS.valide);
+            else scene?.surligner('ennemie', [], 0);
+        },
+        allerVoir(coup) {
+            this.regarder(coup.grille).then(() => this.montrerCase(coup));
+        },
+        ouvrir(panneau) {
+            this.panneau = this.panneau === panneau ? null : panneau;
+            if (this.panneau === 'journal') this.$nextTick(() => this.$refs.fermerJournal.focus());
+            scene?.viser(this.vue, true); // la grille se décale pour rester entière à côté du journal
+        },
+        /** Échap ou bouton Fermer : le clavier revient au bouton qui avait ouvert. */
+        fermerPanneau() {
+            if (!this.panneau) return;
+            const bouton = this.$refs[this.panneau === 'journal' ? 'boutonJournal' : 'boutonMenu'];
+            this.panneau = null;
+            scene?.viser(this.vue, true);
+            bouton?.focus();
+        },
+        basculerSon() {
+            this.son = !this.son;
+            sons.couper(!this.son);
+        },
+        /** En ligne : qui joue maintenant, puis qui suit (les flottes coulées ne jouent plus). */
+        get prochainsTours() {
+            const vivants = this.etat.participants.filter((p) => !p.flotteCoulee);
+            const i = Math.max(0, vivants.findIndex((p) => p.id === this.etat.partie.joueurActif?.id));
+            return [...vivants.slice(i), ...vivants.slice(0, i)].slice(0, 4);
         },
 
         /* ---------------- Caméra et messages ---------------- */
@@ -263,21 +326,30 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         },
 
         async init() {
-            const module3D = await import('./Scene3D');
-            nomColonne = module3D.nomColonne;
-            this.COULEURS = module3D.COULEURS;
-            await document.fonts.load('600 56px Archivo').catch(() => {}); // police des lettres A, B, C…
             this.vue = this.etat.partie.monTour ? 'ennemie' : 'alliee';
-            scene = new module3D.Scene3D(this.$refs.scene, this.etat.partie.taille, {
-                vue: this.vue,
-                ecart: 6,
-                // Place prise par les panneaux, en pixels (grand écran : un panneau de chaque côté)
-                marges: () => (window.innerWidth >= 1280 ? { haut: 128, bas: 70, gauche: 290, droite: 290 } : { haut: 110, bas: 64, gauche: 12, droite: 12 }),
-            });
-            scene.onSurvol = (c) => this.survoler(c);
-            scene.onClic = (c) => this.tirer(c);
-            scene.cinema = this.cinema;
-            this.dessiner();
+            await this.charger((module3D) => {
+                nomColonne = module3D.nomColonne;
+                this.COULEURS = module3D.COULEURS;
+                const ambiance = module3D.ambianceDe(this.etat.partie.id);
+                scene = new module3D.Scene3D(this.$refs.scene, this.etat.partie.taille, {
+                    vue: this.vue,
+                    ecart: 6,
+                    ambiance,
+                    // Place prise par les panneaux, en pixels (grand écran : un panneau de chaque côté)
+                    marges: () => {
+                        const droite = this.panneau === 'journal' ? 400 : 264; // le journal ouvert est plus large
+                        return window.innerWidth >= 1280 ? { haut: 128, bas: 70, gauche: 264, droite } : { haut: 110, bas: 64, gauche: 12, droite: 12 };
+                    },
+                });
+                sons.demarrer(module3D.AMBIANCES[ambiance].sons);
+                scene.onSurvol = (c) => this.survoler(c);
+                scene.onClic = (c) => this.tirer(c);
+                scene.cinema = this.cinema;
+                this.dessiner();
+                return scene;
+            }, { style: 'combat', numero: this.etat.partie.id, jouer: !this.etat.historique.length });
+            // Les tirs déjà joués (page rechargée, partie reprise), du plus ancien au plus récent
+            [...this.etat.historique].reverse().forEach((t) => this.noter(this.texteTir(t), 'info', this.decrireCoup(t)));
             this.noter(this.monTour ? 'La bataille commence. À toi de tirer !' : `La bataille commence. ${this.texteTour}`, 'info');
             if (this.etat.moi.placementAuto) {
                 this.noter('Temps de placement écoulé : ta flotte et tes caisses ont été placées au hasard.', 'danger');
@@ -286,6 +358,9 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             if (!localStorage.getItem('aide-bataille')) this.aide = 0; // première partie : bulles d'aide
             window.addEventListener('keydown', (e) => {
                 if (e.key.toLowerCase() === 'v') this.regarder(this.vue === 'ennemie' ? 'alliee' : 'ennemie');
+                if (e.key.toLowerCase() === 'm') this.basculerSon();
+                if (e.key.toLowerCase() === 'j') this.ouvrir('journal');
+                if (e.key === 'Escape') this.fermerPanneau();
             });
 
             if (this.enLigne) {
@@ -311,6 +386,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         /** Remplace l'état par celui du serveur (et recale l'horloge). */
         recevoirEtat(nouvelEtat) {
             const etaitBrouille = this.etat.moi.brouille;
+            if (this.enLigne && nouvelEtat.partie.monTour && !this.etat.partie.monTour) sons.jouer('cloche'); // à moi de jouer
             this.etat = nouvelEtat;
             this.decalage = nouvelEtat.partie.maintenant - Date.now();
             if (etaitBrouille && !nouvelEtat.moi.brouille) {
@@ -444,6 +520,10 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             // Durée de vol d'un obus : long s'il y a peu de tirs, aucun obus s'il y en a trop
             const dureeObus = nbTirs <= 2 ? 0.8 : nbTirs <= 12 ? 0.3 : 0;
 
+            // Le tir qui nous donne la victoire est filmé au ralenti
+            const gagne = evenements.some((ev) => ev.type === 'fin' && ev.equipe_gagnante === monEquipe);
+            const dernierTir = gagne && !CALME ? evenements.findLastIndex((ev) => ev.type === 'tir') : -1;
+
             let armeJouee = false; // l'arme spéciale vient d'être animée : ses tirs n'ont plus besoin d'obus
             for (const [i, ev] of evenements.entries()) {
                 const monCamp = ev.equipe === monEquipe; // moi ou un coéquipier
@@ -458,15 +538,25 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 } else if (ev.type === 'tir') {
                     if (!this.enLigne && !monCamp && equipePrecedente === monEquipe) await attendre(500); // l'IA "réfléchit"
                     if (dureeObus && !armeJouee) await this.regarder(grille); // sinon la caméra n'arrêterait pas de bouger
-                    if (!armeJouee) await scene.tirerObus(grille, ev.x, ev.y, dureeObus, { allie });
+                    const final = i === dernierTir;
+                    if (final) {
+                        this.film = true;
+                        this.panneau = null;
+                    }
+                    if (!armeJouee) await scene.tirerObus(grille, ev.x, ev.y, final ? 0.8 : dureeObus, { allie, final });
                     scene.animerImpact(grille, ev.x, ev.y, ev.resultat);
                     scene.ajouterMarqueur(grille, ev.x, ev.y, ev.resultat);
-                    this.noter(this.texteTir(ev), ev.resultat === 'rate' ? 'rate' : monCamp ? 'succes' : 'danger');
+                    this.noter(this.texteTir(ev), ev.resultat === 'rate' ? 'rate' : monCamp ? 'succes' : 'danger', this.decrireCoup(ev));
+                    if (final) {
+                        scene.ralentir(0.2);
+                        await attendre(1300);
+                        scene.ralentir(1, 0.7);
+                    }
                     if (ev.caisse) this.noter(this.texteCaisse(ev), 'or');
                     if (dureeObus) this.annoncerTir(ev, monCamp);
                     if (ev.resultat === 'coule' && ev.navire) {
-                        scene.coulerNavire(grille, ev.navire, dureeObus > 0);
-                        if (dureeObus) await attendre(3400); // le temps de voir le navire sombrer
+                        scene.coulerNavire(grille, ev.navire, dureeObus > 0 || final);
+                        if (dureeObus || final) await attendre(3400); // le temps de voir le navire sombrer
                     }
                     await attendre(armeJouee ? Math.min(pause, 130) : pause);
                 } else if (ev.type === 'arme') {
@@ -488,6 +578,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 } else if (ev.type === 'fin') {
                     const victoire = ev.equipe_gagnante === monEquipe;
                     this.fin = victoire ? 'victoire' : 'defaite';
+                    sons.jouer(this.fin);
                     const perdus = this.etat.partie.mode === 'equipe' ? 'ton équipe est coulée' : 'ta flotte est coulée';
                     this.noter(victoire ? 'VICTOIRE ! Flotte ennemie anéantie.' : `DÉFAITE… ${perdus}.`, 'info');
                 }
@@ -533,9 +624,10 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
             return ev.equipe === this.etat.moi.equipe ? `${qui} ramasse une caisse de l'équipe.` : `${qui} a ramassé une de ses caisses.`;
         },
 
-        noter(texte, genre) {
-            this.journal.unshift({ id: Date.now() + Math.random(), texte, genre });
-            this.journal = this.journal.slice(0, 40);
+        /** coup : le tir raconté par cette ligne (voir decrireCoup), s'il y en a un. */
+        noter(texte, genre, coup = null) {
+            this.journal.unshift({ id: Date.now() + Math.random(), texte, genre, coup });
+            this.journal = this.journal.slice(0, 200);
         },
 
         /** Met les deux grilles d'accord avec l'état envoyé par le serveur. */

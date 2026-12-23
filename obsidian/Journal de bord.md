@@ -162,3 +162,10 @@ Les PR #1 à #6 sont fusionnées dans `main`. Objectif du jour : terminer toutes
 - Tirs en volume : la tourelle vise et tire (filmée dans une vignette), explosions, naufrages, une animation par arme spéciale. Bouton « Cinéma » : la caméra suit l'obus.
 - Mouettes, dauphins et avion en patrouille. Rien de tout ça ne montre où sont les navires ennemis.
 - 157 tests OK. Vérifié : partie contre l'IA jusqu'à la défaite, 16v16 affiché et fluide, 375 px. Non testé : vrai téléphone.
+
+### Cinématiques, sons, météo et interface de bataille (2026-12-23)
+- Mise à l'eau : un navire glisse de sa cale dans la vraie mer du jeu. « Au combat » ouvre la bataille. Un clic passe le film, jamais rejoué si on recharge → [[Three.js expliqué]]
+- Bataille : trois derniers tirs affichés, journal complet à la demande (touche J). Sons (touche M). Ralenti sur le tir gagnant.
+- Météo tirée au hasard pour chaque partie : jour, coucher de soleil ou tempête. Les cinq bateaux de la boutique ont leur propre modèle 3D.
+- Bug corrigé : le journal ouvert avant le premier tir cachait la colonne J (la caméra ne se recadrait pas).
+- 157 tests OK. Vérifié : partie contre l'IA du placement à la victoire, 390 px. Non testé : vrai téléphone.

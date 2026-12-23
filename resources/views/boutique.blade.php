@@ -10,6 +10,7 @@
                 'nom' => $bateau->nom,
                 'mot' => [mb_strtoupper($bateau->nom)],
                 'vue' => $bateau->typeBateau->nom,
+                'bateau' => $bateau->nom, // son modèle 3D remplace le navire de base
                 'note' => $joueur->niveau < $bateau->niveau_requis ? 'niveau '.$bateau->niveau_requis : null,
                 'groupe' => 'Bateaux',
             ];

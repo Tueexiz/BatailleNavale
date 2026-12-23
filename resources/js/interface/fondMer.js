@@ -70,7 +70,8 @@ export function vitrine({ chapitres }) {
             this.montrer();
         },
         montrer() {
-            const { mot, vue } = chapitres[this.chapitre];
+            const { mot, vue, bateau } = chapitres[this.chapitre];
+            flotte?.habiller(vue, bateau);
             if (flotte && flotte.mot !== mot) flotte.ecrire(mot);
             flotte?.viser(vue);
             // Téléphone : le menu défile pour garder le chapitre choisi à l'écran

@@ -15,10 +15,17 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { DIRECTION_SOLEIL, Mer, hauteurEau } from './Mer';
-import { Navire3D, poserModele } from './Flotte3D';
+import { Navire3D, modelesArrives, poserModele, precharger } from './Flotte3D';
+import { fichierNavire } from './modeles';
 import { Effets3D } from './Effets3D';
+import { AMBIANCES, Tempete } from './anime/Ambiance';
+import { sons } from './anime/Sons';
 import { Travelling, Vignette, mettreEnJoue } from './anime/Plateau';
 import { Vie } from './anime/Vie';
+import { Cinematique } from './anime/Cinematique';
+
+export { AMBIANCES } from './anime/Ambiance';
+export { ambianceDe } from './anime/ciel';
 
 export const COULEURS = {
     valide: 0xf3efe6,
@@ -135,9 +142,10 @@ export class Scene3D {
      *   vue    : 'ensemble' (les deux grilles), 'alliee' ou 'ennemie'
      *   ecart  : espace entre les deux grilles
      *   plongee : regarder ma grille de plus haut (placement : on voit mieux les cases)
+     *   ambiance : 'jour', 'couchant' ou 'tempete'
      *   marges : fonction → { haut, bas, gauche, droite } en pixels, cachés par l'interface
      */
-    constructor(conteneur, taille = 10, { vue = 'ensemble', ecart = 3, plongee = false, marges = () => ({}) } = {}) {
+    constructor(conteneur, taille = 10, { vue = 'ensemble', ecart = 3, plongee = false, ambiance = 'jour', marges = () => ({}) } = {}) {
         this.conteneur = conteneur;
         this.taille = taille;
         this.marges = marges;
@@ -179,6 +187,8 @@ export class Scene3D {
         });
         this.effets = new Effets3D(this.scene);
         this.#installerSoleil();
+        this.habiller(ambiance);
+        sons.camera = this.camera;
 
         // 4. Les deux grilles, côte à côte (alliée à gauche, ennemie à droite)
         this.grilles = { alliee: new Grille3D('alliee', taille), ennemie: new Grille3D('ennemie', taille) };
@@ -216,6 +226,36 @@ export class Scene3D {
         const demi = this.taille * 0.8;
         Object.assign(this.soleil.shadow.camera, { left: -demi, right: demi, top: demi, bottom: -demi, near: 1, far: 90 });
         this.scene.add(this.soleil, this.soleil.target);
+    }
+
+    /** Le temps qu'il fait. Le soleil est partagé (mer, fumées, ombres) : on change sa direction sur place. */
+    habiller(nom) {
+        const ambiance = (this.ambiance = AMBIANCES[nom]);
+        DIRECTION_SOLEIL.set(...ambiance.soleil).normalize();
+        this.soleil.color.set(ambiance.lumiere);
+        this.soleil.intensity = ambiance.force;
+        this.mer.habiller(ambiance);
+        this.tempete?.retirer();
+        this.tempete = nom === 'tempete' && !CALME ? new Tempete(this.scene, this.taille) : null;
+        if (this.decalage) this.#placerSoleil(this.controles.target);
+    }
+
+    /**
+     * Le temps ralentit (vitesse < 1) ou reprend (1) : animations, mer et sons.
+     * La transition dure `duree` vraies secondes.
+     */
+    ralentir(vitesse, duree = 0) {
+        const depart = this.effets.vitesse, debut = performance.now();
+        const numero = (this.rythme = Symbol());
+        const pas = () => {
+            if (this.rythme !== numero) return;
+            const p = duree ? Math.min(1, (performance.now() - debut) / (duree * 1000)) : 1;
+            this.effets.vitesse = THREE.MathUtils.lerp(depart, vitesse, p);
+            this.horloge.setTimescale(this.effets.vitesse);
+            sons.ralentir(this.effets.vitesse);
+            if (p < 1) setTimeout(pas, 16);
+        };
+        pas();
     }
 
     /* ------------------------------------------------------------------
@@ -346,9 +386,13 @@ export class Scene3D {
         return { cible, position: cible.clone().addScaledVector(recul, max), distance: max, decalage };
     }
 
-    /** Déplace la caméra vers 'alliee', 'ennemie' ou 'ensemble'. Promesse tenue à l'arrivée. */
-    async viser(vue) {
-        if (vue === this.vue && !this.deplacement) return;
+    /**
+     * Déplace la caméra vers 'alliee', 'ennemie' ou 'ensemble'. Promesse tenue à l'arrivée.
+     * recadrer = true : la place libre a changé (journal ouvert ou fermé), on bouge même si la vue est la même.
+     */
+    async viser(vue, recadrer = false) {
+        if (this.enCinema) this.cinematique.passer(true); // un tir arrive : le jeu passe avant le film
+        if (vue === this.vue && !this.deplacement && !recadrer) return;
         this.vue = vue;
         if (this.film) this.controles.target.copy(this.film.regard); // on repart de ce que la caméra cinéma regardait
         this.film = null;
@@ -405,9 +449,71 @@ export class Scene3D {
         this.camera.lookAt(target);
     }
 
-    /** Page Atelier : regarder les navires de près (la molette et la souris marchent ensuite comme d'habitude). */
-    approcher() {
-        this.guide.position.copy(this.controles.target).add(new THREE.Vector3(-1.2, 2.6, 5.4));
+    /* ------------------------------ Cinématique d'ouverture ------------------------------ */
+
+    /** Prépare le film et montre sa première image. `style` : voir anime/Cinematique.js. */
+    preparerCinematique(options) {
+        this.controles.enabled = false;
+        this.cinematique = new Cinematique(this, options);
+        return this.cinematique;
+    }
+
+    /** Le film tient-il encore la caméra ? */
+    get enCinema() {
+        return Boolean(this.cinematique && !this.cinematique.terminee);
+    }
+
+    /** Où la caméra devra se trouver pour jouer. */
+    cadrage() {
+        return this.#cadrer(this.vue);
+    }
+
+    /** Le film place la caméra. k : 0 = plein écran, 1 = image centrée entre les panneaux. */
+    filmer(oeil, cible, decalage, k) {
+        this.camera.position.copy(oeil);
+        this.camera.lookAt(cible);
+        this.#decaler(new THREE.Vector2().lerpVectors(new THREE.Vector2(), decalage ?? new THREE.Vector2(), k));
+        this.#placerSoleil(cible.clone().setY(0));
+    }
+
+    /** Grilles, lettres et chiffres : 0 = invisibles, 1 = normaux. */
+    voilerGrilles(k) {
+        this.mer.uniforms.grilles.value.forEach((g) => (g.w = k));
+        for (const grille of Object.values(this.grilles)) {
+            grille.children.forEach((o) => o.isSprite && (o.material.opacity = k));
+        }
+    }
+
+    reprendreLaMain() {
+        const cadrage = this.#cadrer(this.vue);
+        this.voilerGrilles(1);
+        this.#placerCamera(cadrage);
+        this.#placerSoleil(cadrage.cible);
+    }
+
+    /** Le film a échoué : on joue sans lui. */
+    abandonnerCinematique() {
+        if (this.enCinema) this.cinematique.terminee = true;
+        this.fermerCinematique();
+        this.ralentir(1);
+        this.reprendreLaMain();
+    }
+
+    /** Promesse tenue quand les images s'enchaînent bien (programmes de la carte graphique prêts) : 1,5 s au plus. */
+    async stable() {
+        const debut = performance.now();
+        let avant = debut, bonnes = 0;
+        while (bonnes < 6 && performance.now() - debut < 1500) {
+            await Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 200))]);
+            const ici = performance.now();
+            bonnes = ici - avant < 34 ? bonnes + 1 : 0;
+            avant = ici;
+        }
+    }
+
+    fermerCinematique() {
+        this.cinematique?.ranger();
+        this.cinematique = null;
     }
 
     #placerSoleil(cible) {
@@ -422,6 +528,7 @@ export class Scene3D {
         this.camera.aspect = largeur / hauteur;
         this.renderer.setSize(largeur, hauteur);
         this.effets.redimensionner(hauteur * this.renderer.getPixelRatio(), this.camera.fov);
+        if (this.enCinema) return void (this.cinematique.arrivee = null); // le film recalculera son arrivée
         const cadrage = this.#cadrer(this.vue);
         this.#placerCamera(cadrage);
         this.#placerSoleil(cadrage.cible);
@@ -450,10 +557,14 @@ export class Scene3D {
         this.effets.foyers.forEach(({ position }) => (position.y = hauteurEau(position.x, position.z, this.temps) + 0.12));
         // Écume : la grille regardée d'abord (dans les grandes parties, il n'y en a pas pour tout le monde)
         const [devant, derriere] = this.vue === 'ennemie' ? ['ennemie', 'alliee'] : ['alliee', 'ennemie'];
-        this.mer.animer(this.temps, [...this.navires[devant].values(), ...this.navires[derriere].values()]);
+        this.cinematique?.animer(this.temps, delta);
+        this.mer.animer(this.temps, [...(this.cinematique?.acteurs ?? []), ...this.navires[devant].values(), ...this.navires[derriere].values()]);
         this.vie?.animer(this.temps, delta);
+        this.tempete?.animer(this.temps, delta, this.controles.target);
         this.effets.animer(t, delta, this.temps);
-        if (this.film) {
+        if (this.enCinema) {
+            // la caméra est déjà placée (anime/Cinematique.js)
+        } else if (this.film) {
             this.film.animer(delta);
             this.#decaler(this.decalage.multiplyScalar(Math.exp(-delta * 4))); // la caméra cinéma vise le centre de l'écran
         } else if (this.controles.enabled) this.#suivreGuide(delta);
@@ -484,6 +595,17 @@ export class Scene3D {
     }
 
     /* ------------------------- Objets du jeu ------------------------- */
+
+    /** Télécharge les modèles de ces navires avant qu'ils soient posés. */
+    precharger(navires) {
+        precharger([...navires.map((n) => fichierNavire(n) + (this.leger ? '-leger' : '')), 'caisse']);
+    }
+
+    /** Promesse tenue quand tous les modèles demandés sont là et dessinés. suivi(part) : 0 → 1. */
+    async chargee(suivi) {
+        await modelesArrives(suivi);
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); // la carte graphique les prépare à la première image
+    }
 
     /** Position dans le monde 3D du centre de la case (x, y). */
     #lieu(nomGrille, x, y, hauteur = 0) {
@@ -631,20 +753,30 @@ export class Scene3D {
     /**
      * Un obus tombe sur la case. duree = 0 : pas d'obus.
      * tireur : { nom?, allie? } = le navire de mon camp qui tire (voir mettreEnJoue).
+     * tireur.final : le tir gagnant. La caméra le suit toujours, et le temps ralentit avant l'impact.
      */
     async tirerObus(nomGrille, x, y, duree, tireur = {}) {
         if (CALME || !duree) return;
         const arrivee = this.#lieu(nomGrille, x, y, 0.1);
         // Notre canon n'est montré que s'il y a peu de tirs : sinon ce serait trop long
         const navire = nomGrille === 'ennemie' && duree >= 0.8 ? mettreEnJoue([...this.navires.alliee.values()], tireur, arrivee) : null;
-        if (!navire) return this.effets.tirerObus(this.#horizon(nomGrille, arrivee), arrivee, duree);
-
-        const film = this.cinema ? this.#commencerFilm() : null;
+        const film = tireur.final || (this.cinema && navire) ? this.#commencerFilm() : null;
+        let ralenti = false;
+        const suivi = film && ((obus, _, p) => {
+            film.suivre(obus, arrivee, p);
+            if (!tireur.final || p < 0.55 || ralenti) return;
+            ralenti = true;
+            this.ralentir(0.28, 0.35);
+        });
+        if (!navire) {
+            sons.jouer('canon-loin');
+            return this.effets.tirerObus(this.#horizon(nomGrille, arrivee), arrivee, film ? 1.5 : duree, { suivi });
+        }
         film?.derriere(navire.visee[0].tourelle.canon.getWorldPosition(new THREE.Vector3()), arrivee);
         const [bouche] = await this.#ouvrirLeFeu(navire, arrivee, { film });
         this.effets.anime.boucheAFeu(bouche);
-        await this.effets.tirerObus(bouche.position, arrivee, film ? 1.5 : duree, { suivi: film && ((obus, _, p) => film.suivre(obus, arrivee, p)) });
-        if (film) this.effets.jouer(1.1, () => {}).then(() => this.film === film && this.viser(this.vue));
+        await this.effets.tirerObus(bouche.position, arrivee, film ? 1.5 : duree, { suivi });
+        if (film && !tireur.final) this.effets.jouer(1.1, () => {}).then(() => this.film === film && this.viser(this.vue));
     }
 
     #commencerFilm() {

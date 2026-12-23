@@ -305,6 +305,151 @@
     }
 }
 
+@layer components {
+    /* ---------------- Ouverture des pages en 3D (components/mise-a-leau.blade.php) ----------------
+       L'affiche garde toujours la hauteur entière, comme la caméra du jeu : les deux images se superposent. */
+    .ouverture {
+        @apply fixed inset-0 z-50 overflow-hidden;
+        background: linear-gradient(#7fb6c6 0 44%, #1c5a70 50%, #0b2f3d);
+    }
+    .ouverture-affiche {
+        @apply absolute top-0 left-1/2 h-full max-w-none -translate-x-1/2 opacity-0;
+        min-width: 100%;
+        object-fit: cover;
+        transition: opacity 0.35s;
+    }
+    .ouverture-affiche[data-la] {
+        opacity: 1;
+    }
+    .ouverture-etat {
+        @apply absolute inset-x-0 px-6 flex flex-col items-center gap-3 text-center text-blanc font-semibold;
+        bottom: max(6%, env(safe-area-inset-bottom));
+        text-shadow: 0 1px 12px rgb(11 47 61 / 0.8);
+        transition: opacity 0.25s;
+    }
+    .ouverture-barre {
+        @apply w-48 h-1 rounded-full overflow-hidden bg-blanc/30;
+    }
+    .ouverture-barre > div {
+        @apply h-full rounded-full bg-blanc origin-left;
+        transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .ouverture-passer {
+        @apply absolute right-4 sm:right-8 px-4 py-2 rounded-full text-blanc font-semibold bg-encre/50 hover:bg-encre/80 transition-colors;
+        bottom: max(1.5rem, env(safe-area-inset-bottom));
+    }
+    .ouverture-film {
+        background: none;
+    }
+    .ouverture-film :is(.ouverture-affiche, .ouverture-etat) {
+        opacity: 0;
+    }
+    /* Pendant l'ouverture, l'interface attend ; puis elle apparaît en douceur */
+    body :is(.interface, nav[aria-label='Navigation']) {
+        transition: opacity 0.5s;
+    }
+    .en-cinema body :is(.interface, nav[aria-label='Navigation']) {
+        @apply opacity-0 pointer-events-none;
+    }
+    .en-cinema .scene-mer {
+        @apply fixed inset-0 h-auto z-40; /* téléphone : le film prend tout l'écran */
+    }
+
+    /* ---------------- Bataille ---------------- */
+    /* Le signe d'un résultat, comme sur la grille */
+    .signe {
+        @apply inline-block shrink-0 w-3 h-3 mx-0.5;
+    }
+    .signe[data-signe='rate'] {
+        @apply rounded-full bg-white border border-encre/50;
+    }
+    .signe[data-signe='touche'] {
+        @apply bg-vif rotate-45;
+        scale: 0.9;
+    }
+    .signe[data-signe='coule'] {
+        background: #5e0a32;
+    }
+    .signe[data-signe='caisse'] {
+        @apply bg-bleu border border-encre/50;
+    }
+    .signe[data-signe='brouille'] {
+        @apply bg-encre rounded-sm;
+    }
+    .signe[data-signe='revele_occupe'] {
+        @apply rounded-full border-2 border-vif;
+    }
+    .signe[data-signe='revele_vide'] {
+        @apply rounded-full border-2 border-encre;
+    }
+    /* Grand écran : une colonne de chaque côté. Téléphone : les deux flottes côte à côte, sous la mer */
+    .panneaux {
+        @apply grid grid-cols-2 gap-2 p-2 xl:contents;
+    }
+    .flanc {
+        @apply contents xl:absolute xl:top-14 xl:bottom-3 xl:w-[244px] xl:flex xl:flex-col xl:gap-2 xl:overflow-y-auto;
+        scrollbar-width: none;
+    }
+    .flanc .hud {
+        @apply px-3.5 py-2.5;
+    }
+    .coup {
+        @apply w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-sm transition-colors hover:bg-bleu/60 focus-visible:bg-bleu/60;
+        outline-offset: -2px;
+    }
+    .coup-case {
+        @apply font-titre text-lg leading-none min-w-11;
+    }
+    .outil {
+        @apply grid place-items-center w-9 h-8 rounded-full text-encre/80 hover:text-encre transition-colors;
+    }
+    .outil svg {
+        @apply w-5 h-5;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    .tiroir {
+        @apply fixed inset-y-0 right-0 z-30 w-[min(380px,100vw)] flex flex-col bg-blanc text-encre;
+        box-shadow: -12px 0 40px rgb(8 52 70 / 0.28);
+        transition: translate 0.45s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.45s;
+    }
+    .tiroir-ferme {
+        translate: 105% 0;
+        visibility: hidden;
+    }
+    /* Dernier tir gagnant : l'interface s'efface, deux bandes façon cinéma */
+    .bandes {
+        @apply absolute inset-0 pointer-events-none overflow-hidden z-10;
+    }
+    .bandes::before,
+    .bandes::after {
+        content: '';
+        @apply absolute inset-x-0 h-[11%] bg-encre;
+        transition: translate 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .bandes::before {
+        top: 0;
+        translate: 0 -101%;
+    }
+    .bandes::after {
+        bottom: 0;
+        translate: 0 101%;
+    }
+    .en-film .bandes::before,
+    .en-film .bandes::after {
+        translate: 0 0;
+    }
+    .interface {
+        transition: opacity 0.4s;
+    }
+    .en-film .interface {
+        @apply opacity-0 pointer-events-none;
+    }
+}
+
 /* Entrée d'un bloc : il monte en douceur. --i = son rang (0, 1, 2…) */
 @keyframes entree {
     from {
@@ -329,6 +474,8 @@
     .entree {
         animation: none;
     }
+    .ouverture *,
+    .tiroir,
     .lien::after,
     .jouer,
     .modes :is(a, button),

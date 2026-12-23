@@ -44,10 +44,13 @@ class PartieController extends Controller
             return redirect()->route('parties.show', $partie);
         }
 
+        $mesBateaux = $request->user()->bateaux()->get()->keyBy('type_bateau_id');
+
         return view('jeu.placement', [
             'partie' => $partie,
             'moi' => $moi,
-            'flotte' => TypeBateau::orderBy('id')->get(['id', 'nom', 'taille']),
+            'flotte' => TypeBateau::orderBy('id')->get(['id', 'nom', 'taille'])
+                ->map(fn ($type) => $type->toArray() + ['bateau' => $mesBateaux->get($type->id)?->nom]),
             // Chrono de placement (en ligne) : échéance et heure du serveur, en millisecondes
             'chrono' => self::chronoPlacement($partie),
             // En équipe : ce que mes coéquipiers ont déjà validé (affiché en 3D, cases interdites)
@@ -306,7 +309,7 @@ class PartieController extends Controller
     private function placementDesAllies(Participant $moi): array
     {
         $coequipiers = $moi->partie->participants()->where('equipe', $moi->equipe)->where('id', '!=', $moi->id)
-            ->with('navires.typeBateau', 'caissesPosees', 'user')->get();
+            ->with('navires.typeBateau', 'navires.bateau', 'caissesPosees', 'user')->get();
 
         return [
             'navires' => $coequipiers->flatMap(fn ($p) => $p->navires->map(fn ($n) => MoteurDeJeu::decrireNavire($n)))->values()->all(),

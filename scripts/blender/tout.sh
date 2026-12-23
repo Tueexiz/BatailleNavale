@@ -11,10 +11,10 @@ fabriquer() {
     echo "$journal" | grep '^OK'
 }
 
-[ $# -eq 0 ] && set -- porte-avions cuirasse croiseur sous-marin torpilleur caisse avion dauphin naufrage
+[ $# -eq 0 ] && set -- porte-avions cuirasse croiseur sous-marin torpilleur mistral tempete abysse colosse titan cale caisse avion dauphin naufrage
 for modele in "$@"; do
     fabriquer "$modele" &
-    case "$modele" in caisse | avion | dauphin | naufrage) ;; *) fabriquer "$modele" --leger & ;; esac
+    case "$modele" in cale | caisse | avion | dauphin | naufrage) ;; *) fabriquer "$modele" --leger & ;; esac
     while [ "$(jobs -rp | wc -l)" -ge 2 ]; do wait -n; done
 done
 wait

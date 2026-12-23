@@ -106,7 +106,7 @@
                     @foreach ($typesBateaux as $type)
                         @php($equipe = $exemplaires->firstWhere('type_bateau_equipe_id', $type->id))
                         <div class="rounded-lg border {{ $equipe ? 'border-encre/60' : 'border-encre/20 border-dashed' }} p-3">
-                            <div class="h-14 mb-2 flex items-center"><x-icone-navire :nom="$type->nom" style="width: {{ 4 + 1.2 * $type->taille }}rem" /></div>
+                            <div class="h-14 mb-2 flex items-center"><x-icone-navire :nom="$bateaux->get($type->id)?->nom ?? $type->nom" style="width: {{ 4 + 1.2 * $type->taille }}rem" /></div>
                             <div class="text-sm text-encre/80">{{ $type->nom }}, {{ $type->taille }} cases</div>
                             @if ($bateau = $bateaux->get($type->id))
                                 <div class="text-sm mt-1"><span class="font-titre">{{ $bateau->nom }}</span> : {{ lcfirst($bateau->phraseBonus()) }}</div>

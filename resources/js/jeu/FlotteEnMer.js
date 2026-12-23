@@ -102,22 +102,38 @@ export class FlotteEnMer {
     }
 
     #installerFlotte(coulee) {
-        const groupe = new THREE.Group();
-        this.scene.add(groupe);
-        this.navires = FORMATION.map(({ nom, taille, x, z, derive }) => {
-            // Navire3D attend la première case du navire : on recule d'une demi-longueur
-            const debout = nom === 'Sous-marin';
-            const recul = (taille - 1) / 2;
-            const navire = new Navire3D(
-                { nom, taille, x: debout ? x : x - recul, y: debout ? z - recul : z, orientation: debout ? 'V' : 'H' },
-                { coule: coulee },
-            );
+        this.groupe = new THREE.Group();
+        this.scene.add(this.groupe);
+        this.navires = FORMATION.map((place) => {
+            const navire = this.#creerNavire(place, { coule: coulee });
             if (coulee) {
+                const { x, z, derive } = place;
                 navire.rotation.y = navire.but.angle = derive;
                 this.effets.foyers.push({ position: new THREE.Vector3(x - 0.3, 0, z), force: 1.8 }, { position: new THREE.Vector3(x + 0.35, 0, z), force: 1 });
             }
-            groupe.add(navire);
             return navire;
+        });
+    }
+
+    #creerNavire({ nom, taille, x, z }, { bateau = null, coule = false } = {}) {
+        // Navire3D attend la première case du navire : on recule d'une demi-longueur
+        const debout = nom === 'Sous-marin';
+        const recul = (taille - 1) / 2;
+        const navire = new Navire3D(
+            { nom, bateau, taille, x: debout ? x : x - recul, y: debout ? z - recul : z, orientation: debout ? 'V' : 'H' },
+            { coule },
+        );
+        this.groupe.add(navire);
+        return navire;
+    }
+
+    /** Boutique : le navire regardé prend le modèle du bateau vendu ; tous les autres, celui de base. */
+    habiller(nom, bateau = null) {
+        this.navires.forEach((ancien, i) => {
+            const voulu = FORMATION[i].nom === nom ? bateau : null;
+            if (ancien.navire.bateau === voulu) return;
+            this.groupe.remove(ancien);
+            this.navires[i] = this.#creerNavire(FORMATION[i], { bateau: voulu });
         });
     }
 

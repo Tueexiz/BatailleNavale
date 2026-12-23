@@ -22,7 +22,7 @@ class EtatPartie
         $adverse = $moteur->equipeAdverse($moi);
 
         $tirsSur = fn (int $equipeCible) => Tir::whereHas('participant', fn ($q) => $q->where('partie_id', $partie->id))
-            ->where('equipe_cible', $equipeCible)->orderBy('id')->get(['id', 'navire_touche_id', 'x', 'y', 'resultat']);
+            ->where('equipe_cible', $equipeCible)->orderBy('id')->get(['id', 'participant_id', 'navire_touche_id', 'x', 'y', 'resultat']);
 
         // BROUILLAGE RADAR : les résultats de mes tirs brouillés sont masqués ICI, côté serveur.
         // Le navigateur reçoit « brouille » à la place de touché / raté : même en lisant le JSON, on ne sait rien.
@@ -32,6 +32,8 @@ class EtatPartie
         // Navires coulés par un tir brouillé et caisses ramassées par un tir brouillé : cachés aussi
         $naviresCaches = $mesTirsBrouilles->where('resultat', 'coule')->pluck('navire_touche_id')->all();
         $casesBrouillees = $mesTirsBrouilles->mapWithKeys(fn ($t) => ["{$t->x},{$t->y}" => true])->all();
+
+        $tirsAllies = $tirsSur($moi->equipe);
 
         $prochaineArme = $moteur->armePrete($moi);
         $actif = $partie->statut === 'en_cours' ? $moteur->participantActif() : null;
@@ -98,7 +100,6 @@ class EtatPartie
             'flotte' => $moi->navires()->with('typeBateau', 'exemplaireArme.arme', 'bateau')->orderBy('id')->get()
                 ->map(fn ($n) => MoteurDeJeu::decrireNavire($n) + [
                     'coule' => $n->est_coule,
-                    'bateau' => $n->bateau?->nom, // acheté à la boutique
                     'arme' => $n->exemplaireArme ? [
                         'nom' => $n->exemplaireArme->arme->nom,
                         'recharge' => $n->rechargeTirs(),
@@ -106,12 +107,12 @@ class EtatPartie
                     ] : null,
                 ])->all(),
             // En équipe : les navires de mes coéquipiers (même grille commune, même camp : je peux les voir)
-            'flotteAlliee' => Navire::with('typeBateau')
+            'flotteAlliee' => Navire::with('typeBateau', 'bateau')
                 ->whereHas('participant', fn ($q) => $q->where('partie_id', $partie->id)->where('equipe', $moi->equipe)->where('id', '!=', $moi->id))
                 ->orderBy('id')->get()
                 ->map(fn ($n) => MoteurDeJeu::decrireNavire($n) + ['coule' => $n->est_coule])->all(),
             'grilleAlliee' => [
-                'tirs' => $tirsSur($moi->equipe)->map(fn ($t) => ['x' => $t->x, 'y' => $t->y, 'resultat' => $t->resultat])->all(),
+                'tirs' => $tirsAllies->map(fn ($t) => ['x' => $t->x, 'y' => $t->y, 'resultat' => $t->resultat])->all(),
             ],
             'grilleEnnemie' => [
                 'tirs' => $tirsEnnemis->map(fn ($t) => [
@@ -120,7 +121,7 @@ class EtatPartie
                     'resultat' => $mesTirsBrouilles->contains('id', $t->id) ? 'brouille' : $t->resultat,
                 ])->all(),
                 // Seuls les navires ennemis COULÉS sont révélés (sauf coulés par un de mes tirs brouillés)
-                'naviresCoules' => $moteur->navires($adverse)->where('est_coule', true)
+                'naviresCoules' => $moteur->navires($adverse)->where('est_coule', true)->load('bateau')
                     ->reject(fn ($n) => in_array($n->id, $naviresCaches))
                     ->map(fn ($n) => MoteurDeJeu::decrireNavire($n))->values()->all(),
                 // Les caisses de mon équipe (en équipe, n'importe quel coéquipier peut les ramasser)
@@ -129,6 +130,16 @@ class EtatPartie
                 // Cases révélées (sonar, fusée éclairante, éclaireurs) : PARTAGÉES par toute l'équipe
                 'revelees' => self::revelationsDeLEquipe($moi, $participants, $brouille),
             ],
+            // Les derniers tirs des deux camps, du plus récent au plus ancien : le journal survit à un rechargement.
+            // Mêmes informations que les deux grilles ci-dessus, plus le nom du tireur (déjà public).
+            'historique' => $tirsEnnemis->concat($tirsAllies)->sortByDesc('id')->take(60)->map(fn ($t) => [
+                'id' => $t->id,
+                'x' => $t->x,
+                'y' => $t->y,
+                'tireur' => MoteurDeJeu::nomDe($participants->find($t->participant_id)),
+                'equipe' => $participants->find($t->participant_id)->equipe,
+                'resultat' => $mesTirsBrouilles->contains('id', $t->id) ? 'brouille' : $t->resultat,
+            ])->values()->all(),
             'prochaineArme' => $prochaineArme?->exemplaireArme->arme->nom,
             'series' => Serie::orderBy('tirs_requis')->get(['nom', 'tirs_requis', 'description'])->toArray(),
         ];

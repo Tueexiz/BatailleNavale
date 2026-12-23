@@ -69,6 +69,17 @@ Plus :
 - La part de chemin parcourue dépend du temps écoulé : `1 - exp(-delta × 18)`. Même douceur à 60 ou 320 images par seconde.
 - Three.js n'envoie un objet à la carte graphique que la première fois qu'on le **voit**. Les navires sont donc dessinés une fois hors de l'écran, dès leur chargement.
 
+## Les cinématiques (`chargement.js`, `anime/Cinematique.js`)
+1. **Affiche** : construire la scène bloque la page jusqu'à 0,8 s. On montre donc une image fixe, la première image du film.
+2. **Film** : quand les images redeviennent régulières (`stable()`), l'affiche se fond dans la vraie scène. Une seule horloge `t` place le navire, la caméra et les lettres.
+3. **Jeu** : la caméra vole jusqu'à la grille et le joueur prend la main.
+
+- Les affiches se refont avec `scripts/affiches.js`. Pour revoir un film : `?cinematique=1` dans l'adresse.
+
+## La météo au hasard (`anime/ciel.js`)
+- Le tirage est calculé à partir du **numéro de la partie** : tous les joueurs voient le même ciel, et il ne change pas si on recharge.
+- Jour 1 fois sur 2, sinon coucher de soleil ou tempête. Pour essayer : `?meteo=tempete`.
+
 ## Notre découpage (`resources/js/jeu/`)
 | Fichier | Rôle |
 |---|---|
@@ -82,6 +93,11 @@ Plus :
 | `anime/Bouffees.js` | Les bouffées de feu, de fumée et d'eau : une seule forme dessinée des centaines de fois (InstancedMesh) |
 | `anime/Vie.js` | Mouettes, dauphins, avion, fumée des cheminées |
 | `anime/Plateau.js` | La vignette qui filme le canon, et la caméra cinéma |
+| `anime/Cinematique.js` | Les deux films : la cale de lancement et l'entrée au combat |
+| `anime/Embruns.js` | L'eau projetée, en gouttes et en brume (particules) |
+| `anime/Ambiance.js`, `anime/ciel.js` | Couleurs, pluie et éclairs de chaque météo ; tirage au hasard |
+| `anime/Sons.js` | Lecteur de sons (Web Audio) : à gauche ou à droite selon la place à l'écran |
+| `chargement.js` | Affiche d'attente, puis film, puis jeu |
 | `modeles.js` | Quel fichier pour quel navire (sans Three.js, utilisable par l'interface) |
 | `reglesPlacement.js` | **Règles seulement**, sans 3D : cases d'un bateau, dépassement, superposition |
 | `placement.js` | **Chef d'orchestre** du placement : relie les boutons, les règles et la 3D |

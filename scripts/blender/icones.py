@@ -10,7 +10,8 @@ import bpy
 DOSSIER = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'modeles'))
 os.makedirs(os.path.join(DOSSIER, 'icones'), exist_ok=True)
 
-for nom, taille in (('porte-avions', 5), ('cuirasse', 4), ('croiseur', 3), ('sous-marin', 3), ('torpilleur', 2)):
+for nom, taille in (('porte-avions', 5), ('cuirasse', 4), ('croiseur', 3), ('sous-marin', 3), ('torpilleur', 2),
+                    ('titan', 5), ('colosse', 4), ('tempete', 3), ('abysse', 3), ('mistral', 2)):  # bateaux de la boutique
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(DOSSIER, nom + '.glb'))
     sc = bpy.context.scene

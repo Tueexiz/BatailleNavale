@@ -28,7 +28,7 @@
                     <div class="flex flex-wrap items-end gap-x-5 gap-y-3">
                         @foreach ($naviresCoules as $navire)
                             <span class="text-center text-sm text-encre/80">
-                                <x-icone-navire :nom="$navire->typeBateau->nom" class="w-20 mx-auto " />
+                                <x-icone-navire :nom="$navire->bateau?->nom ?? $navire->typeBateau->nom" class="w-20 mx-auto " />
                                 {{ $navire->typeBateau->nom }}
                             </span>
                         @endforeach

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DIRECTION_SOLEIL, hauteurEau } from '../Mer';
 import { poserModele } from '../Flotte3D';
 import { Bouffees, TEINTES } from './Bouffees';
+import { sons } from './Sons';
 
 const alea = (min, max) => min + Math.random() * (max - min);
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -50,6 +51,7 @@ export class EffetsAnime {
 
     /** Flamme et fumée à la sortie des canons d'une tourelle (voir Navire3D.tirer). */
     boucheAFeu({ tubes, sens }, force = 1) {
+        sons.jouer('canon', { lieu: tubes[0] });
         tubes.forEach((position) => this.#langueDeFeu(position, sens, tubes.length > 1 ? force * 0.8 : force));
     }
 
@@ -120,6 +122,7 @@ export class EffetsAnime {
 
     /** Raté : couronne d'eau, colonne et gouttes qui retombent. */
     gerbe(position, force = 1) {
+        sons.jouer('plouf', { force, lieu: position });
         this.#couronne(position, force);
         for (let i = 0; i < 13; i++) { // la colonne : de grosses boules d'eau, les plus petites en haut
             const h = i / 13;
@@ -161,6 +164,7 @@ export class EffetsAnime {
 
     /** Touché (force 1) ou coulé (force 2) : boule de feu bosselée, éclats, étincelles, onde de choc. */
     explosion(position, force = 1) {
+        sons.jouer(force >= 2 ? 'coule' : 'explosion', { force: Math.min(1, force), lieu: position });
         const f = force ** 0.45;
         const centre = position.clone().setY(position.y + 0.28);
         // Un éclair blanc de deux images, puis la boule de feu
@@ -193,6 +197,7 @@ export class EffetsAnime {
 
     /** Caisse ramassée : pièces d'or qui sautent. */
     butin(position) {
+        sons.jouer('caisse');
         this.debris.lancer(position.clone().setY(position.y + 0.35), 16, 'piece');
         this.eclabousser(position, 18, 1, [1.4, 3]);
         for (let i = 0; i < 9; i++) {
@@ -238,6 +243,7 @@ export class EffetsAnime {
             const bouche = bouches[i % Math.max(1, bouches.length)];
             if (ecart) await this.effets.jouer(i * ecart + 0.01, () => {});
             if (bouche) this.boucheAFeu(bouche);
+            else sons.jouer('canon-loin');
             await this.tirerObus(bouche?.position ?? loin.clone().add(vec(0, 0, i * 0.5)), cible, duree, { viseur: cibles.length > 2 ? 0.6 : 1.5 });
         }));
     }
@@ -253,6 +259,7 @@ export class EffetsAnime {
             return groupe;
         }));
         const bombes = cibles.map(() => this.obus.clone());
+        sons.jouer('avion');
         const DUREE = 2.7, LACHER = 0.46, CHUTE = 0.2; // les deux derniers : en part de la durée
         let trainee = 0;
         const passage = this.effets.jouer(DUREE, (p) => {
@@ -290,6 +297,7 @@ export class EffetsAnime {
         this.scene.add(torpille);
         const longueur = depart.distanceTo(arrivee);
         this.gerbe(depart, 0.55);
+        sons.jouer('torpille', { lieu: depart });
         const duree = 0.5 + longueur * 0.13;
         let ecume = 0;
         await this.effets.jouer(duree, (p) => {
@@ -311,6 +319,7 @@ export class EffetsAnime {
 
     /** Trois dômes d'ondes qui balaient la zone 3 × 3. */
     #sonar(centre) {
+        sons.jouer('sonar');
         return Promise.all([0, 1, 2].map(async (i) => {
             await this.effets.jouer(0.35 + i * 0.32, () => {});
             const matiere = MATIERE_DOME.clone();
@@ -331,6 +340,7 @@ export class EffetsAnime {
     /** Une étoile monte, éclate, et éclaire toute la colonne. */
     async #fusee(centre, [haut, bas]) {
         const etoile = new THREE.Vector3();
+        sons.jouer('fusee');
         const longueur = haut.distanceTo(bas) + 1;
         const matiere = new THREE.MeshBasicMaterial({ color: '#fff0c2', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
         const nappe = new THREE.Mesh(new THREE.PlaneGeometry(1, longueur).rotateX(-Math.PI / 2), matiere);

@@ -75,6 +75,7 @@ export class Travelling {
     /** Plan 2 : dans le sillage de l'obus, puis le regard glisse vers la case visée. */
     suivre(obus, arrivee, p) {
         this.vitesse = 9;
+        this.sens ??= vers(obus, arrivee); // tir sans canon visible
         this.position.copy(obus).addScaledVector(this.sens, -2.1).add(new THREE.Vector3(0, 0.75, 0));
         this.position.y = Math.max(1.7, this.position.y);
         this.cible.lerpVectors(obus, arrivee, p * p);

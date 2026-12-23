@@ -18,6 +18,7 @@ const CHEMINEES = {
     torpilleur: [[-0.14, 0.5, 0]],
     'porte-avions': [[0.05, 0.86, 0.335]],
 };
+Object.assign(CHEMINEES, { mistral: CHEMINEES.torpilleur, tempete: CHEMINEES.croiseur, colosse: CHEMINEES.cuirasse, titan: CHEMINEES['porte-avions'] });
 
 export class Vie {
     /** @param {Scene3D} jeu */
@@ -62,7 +63,8 @@ export class Vie {
         this.#voler(temps, new THREE.Vector3(centre.x + jeu.taille / 2, 0, centre.z + jeu.taille / 2));
         this.#patrouiller(temps, delta);
         this.#fumer(delta);
-        this.#sauter(temps, centre);
+        if (!jeu.enCinema) this.#sauter(temps, centre);
+        else this.prochainSaut = temps + 6; // pas de dauphin au milieu du film
     }
 
     /** Les mouettes tournent autour de la grille regardée, tantôt en battant des ailes, tantôt en planant. */
@@ -83,9 +85,9 @@ export class Vie {
 
     /** Tant que mon porte-avions est à flot, un de ses avions tourne au-dessus de lui. */
     #patrouiller(temps, delta) {
-        const base = [...this.jeu.navires.alliee.values()].find((n) => fichierNavire(n.navire) === 'porte-avions' && !n.coule && n.modele);
-        this.avion.visible = Boolean(base);
-        if (!base) return;
+        const base = [...this.jeu.navires.alliee.values()].find((n) => n.navire.nom === 'Porte-avions' && !n.coule && n.modele);
+        this.avion.visible = Boolean(base) && !this.jeu.enCinema; // il passerait devant le titre du film
+        if (!this.avion.visible) return;
         const a = temps * 0.62;
         const lieu = base.getWorldPosition(new THREE.Vector3());
         this.avion.position.set(lieu.x + Math.cos(a) * 3.1, 2.1 + Math.sin(temps * 0.8) * 0.15, lieu.z + Math.sin(a) * 3.1);
@@ -149,12 +151,6 @@ export class Vie {
             this.saut = null;
             this.prochainSaut = temps + alea(8, 15);
         }
-    }
-
-    /** Page Atelier : un saut tout de suite. */
-    montrer() {
-        this.saut = null;
-        this.prochainSaut = 0;
     }
 }
 
