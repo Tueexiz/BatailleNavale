@@ -17,6 +17,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { DIRECTION_SOLEIL, Mer, hauteurEau } from './Mer';
 import { Navire3D, poserModele } from './Flotte3D';
 import { Effets3D } from './Effets3D';
+import { Travelling, Vignette, mettreEnJoue } from './anime/Plateau';
+import { Vie } from './anime/Vie';
 
 export const COULEURS = {
     valide: 0xf3efe6,
@@ -192,6 +194,9 @@ export class Scene3D {
         this.#ajouterCoordonnees(this.grilles.alliee, '#f3efe6');
         this.#ajouterCoordonnees(this.grilles.ennemie, '#ffc4de');
 
+        this.vignette = new Vignette(conteneur);
+        if (!CALME) this.vie = new Vie(this);
+
         this.#installerSouris();
         this.#redimensionner();
         new ResizeObserver(() => this.#redimensionner()).observe(conteneur);
@@ -345,6 +350,8 @@ export class Scene3D {
     async viser(vue) {
         if (vue === this.vue && !this.deplacement) return;
         this.vue = vue;
+        if (this.film) this.controles.target.copy(this.film.regard); // on repart de ce que la caméra cinéma regardait
+        this.film = null;
         const arrivee = this.#cadrer(vue);
         this.#placerSoleil(arrivee.cible);
         if (CALME) return this.#placerCamera(arrivee);
@@ -370,7 +377,7 @@ export class Scene3D {
     }
 
     #placerCamera({ cible, position, distance, decalage }) {
-        this.deplacement = null;
+        this.deplacement = this.film = null;
         this.#decaler(decalage);
         this.camera.position.copy(position);
         this.camera.lookAt(cible);
@@ -396,6 +403,11 @@ export class Scene3D {
         ici.radius += (but.radius - ici.radius) * part;
         this.camera.position.setFromSpherical(ici).add(target);
         this.camera.lookAt(target);
+    }
+
+    /** Page Atelier : regarder les navires de près (la molette et la souris marchent ensuite comme d'habitude). */
+    approcher() {
+        this.guide.position.copy(this.controles.target).add(new THREE.Vector3(-1.2, 2.6, 5.4));
     }
 
     #placerSoleil(cible) {
@@ -425,7 +437,10 @@ export class Scene3D {
             return hauteurEau(x + objet.position.x, z + objet.position.z, this.temps);
         };
         for (const grille of Object.values(this.grilles)) {
-            this.navires[grille.nom].forEach((n) => n.animer(this.temps, delta));
+            this.navires[grille.nom].forEach((n) => {
+                n.animer(this.temps, delta);
+                if (n.naufrage > 0 && n.naufrage < 1 && !CALME) this.#bouillonner(n, delta);
+            });
             grille.flotter(this.temps);
             for (const caisse of this.caisses[grille.nom]) {
                 caisse.position.y = eau(caisse) - 0.03;
@@ -436,9 +451,19 @@ export class Scene3D {
         // Écume : la grille regardée d'abord (dans les grandes parties, il n'y en a pas pour tout le monde)
         const [devant, derriere] = this.vue === 'ennemie' ? ['ennemie', 'alliee'] : ['alliee', 'ennemie'];
         this.mer.animer(this.temps, [...this.navires[devant].values(), ...this.navires[derriere].values()]);
-        this.effets.animer(t, delta);
-        if (this.controles.enabled) this.#suivreGuide(delta);
+        this.vie?.animer(this.temps, delta);
+        this.effets.animer(t, delta, this.temps);
+        if (this.film) {
+            this.film.animer(delta);
+            this.#decaler(this.decalage.multiplyScalar(Math.exp(-delta * 4))); // la caméra cinéma vise le centre de l'écran
+        } else if (this.controles.enabled) this.#suivreGuide(delta);
+        const secousse = CALME ? 0 : this.effets.anime.secousse * 0.03;
+        if (secousse) {
+            this.camera.rotateX(Math.sin(t * 71) * secousse); // effacé à l'image suivante par lookAt
+            this.camera.rotateY(Math.sin(t * 57) * secousse);
+        }
         this.renderer.render(this.scene, this.camera);
+        this.vignette.dessiner(this.renderer, this.scene);
         this.#surveillerVitesse(delta);
     }
 
@@ -488,10 +513,38 @@ export class Scene3D {
         this.navires[nomGrille].delete(cleNavire(navire));
     }
 
-    /** Fait couler le navire sous nos yeux (un navire ennemi inconnu jusque-là apparaît d'abord). */
-    coulerNavire(nomGrille, navire) {
+    /**
+     * Fait couler le navire sous nos yeux (un navire ennemi inconnu jusque-là apparaît d'abord).
+     * grosPlan : la caméra s'approche ; le prochain `viser` la ramène.
+     */
+    coulerNavire(nomGrille, navire, grosPlan = false) {
         const navire3D = this.navires[nomGrille].get(cleNavire(navire)) ?? this.ajouterNavire(nomGrille, navire);
+        if (!navire3D.coule && !CALME) {
+            this.#exploserEncore(navire3D);
+            if (grosPlan) this.#commencerFilm().approcher(navire3D.getWorldPosition(new THREE.Vector3()), navire.taille);
+        }
         navire3D.couler();
+    }
+
+    /** Un point du pont : `part` va de -1 (poupe) à 1 (proue). */
+    #surLePont(navire3D, part) {
+        const lieu = navire3D.localToWorld(new THREE.Vector3(part * navire3D.navire.taille * 0.4, 0, 0));
+        return lieu.setY(hauteurEau(lieu.x, lieu.z, this.temps));
+    }
+
+    /** Naufrage : les soutes sautent l'une après l'autre. */
+    async #exploserEncore(navire3D) {
+        for (const part of [-0.7, 0.55, -0.1]) {
+            await this.effets.jouer(0.45, () => {});
+            this.effets.explosion(this.#surLePont(navire3D, part), 0.65);
+        }
+    }
+
+    /** Naufrage : l'air s'échappe de la coque et l'eau bouillonne. */
+    #bouillonner(navire3D, delta) {
+        const demi = navire3D.navire.taille * 0.45;
+        const c = Math.abs(Math.cos(navire3D.rotation.y));
+        this.effets.anime.bouillons(navire3D.getWorldPosition(new THREE.Vector3()), { x: c * demi + 0.3, z: (1 - c) * demi + 0.3 }, delta);
     }
 
     /**
@@ -563,18 +616,72 @@ export class Scene3D {
                 .filter(([, type]) => type === 'touche' || type === 'coule')
                 .map(([cle, type]) => {
                     const [x, y] = cle.split(',').map(Number);
-                    return { position: this.#lieu(grille.nom, x, y, 0.12), force: type === 'coule' ? 0.25 : 1 };
+                    // hauteur : sur ma grille, les flammes sortent du pont, pas de la coque
+                    return { position: this.#lieu(grille.nom, x, y, 0.12), force: type === 'coule' ? 0.25 : 1, hauteur: grille.nom === 'alliee' && type === 'touche' ? 0.2 : 0 };
                 }),
         );
     }
 
-    /** Un obus arrive de l'autre grille et tombe sur la case. duree = 0 : pas d'obus. */
-    async tirerObus(nomGrille, x, y, duree) {
-        if (CALME || !duree) return;
+    /** D'où arrivent les tirs dont on ne voit pas le canon : l'horizon, toujours au même endroit (rien ne trahit l'ennemi). */
+    #horizon(nomGrille, arrivee) {
         const camp = nomGrille === 'ennemie' ? -1 : 1; // l'obus vient du camp d'en face
+        return arrivee.clone().add(new THREE.Vector3(camp * this.taille * 0.9, 0.5, this.taille * 0.35));
+    }
+
+    /**
+     * Un obus tombe sur la case. duree = 0 : pas d'obus.
+     * tireur : { nom?, allie? } = le navire de mon camp qui tire (voir mettreEnJoue).
+     */
+    async tirerObus(nomGrille, x, y, duree, tireur = {}) {
+        if (CALME || !duree) return;
         const arrivee = this.#lieu(nomGrille, x, y, 0.1);
-        const depart = arrivee.clone().add(new THREE.Vector3(camp * this.taille * 0.9, 0.5, this.taille * 0.35));
-        await this.effets.tirerObus(depart, arrivee, duree);
+        // Notre canon n'est montré que s'il y a peu de tirs : sinon ce serait trop long
+        const navire = nomGrille === 'ennemie' && duree >= 0.8 ? mettreEnJoue([...this.navires.alliee.values()], tireur, arrivee) : null;
+        if (!navire) return this.effets.tirerObus(this.#horizon(nomGrille, arrivee), arrivee, duree);
+
+        const film = this.cinema ? this.#commencerFilm() : null;
+        film?.derriere(navire.visee[0].tourelle.canon.getWorldPosition(new THREE.Vector3()), arrivee);
+        const [bouche] = await this.#ouvrirLeFeu(navire, arrivee, { film });
+        this.effets.anime.boucheAFeu(bouche);
+        await this.effets.tirerObus(bouche.position, arrivee, film ? 1.5 : duree, { suivi: film && ((obus, _, p) => film.suivre(obus, arrivee, p)) });
+        if (film) this.effets.jouer(1.1, () => {}).then(() => this.film === film && this.viser(this.vue));
+    }
+
+    #commencerFilm() {
+        this.controles.enabled = false;
+        this.deplacement = Symbol(); // annule un déplacement de caméra en cours
+        return (this.film = new Travelling(this.camera, this.controles.target));
+    }
+
+    /** Les tourelles se tournent (dans la vignette, ou devant la caméra cinéma), puis tirent. */
+    async #ouvrirLeFeu(navire, cible, { film = null, tourelles = 1 } = {}) {
+        if (!film) this.vignette.ouvrir(navire, cible, this.marges());
+        await this.effets.jouer(film ? 0.85 : 0.5, () => {});
+        const bouches = navire.tirer(tourelles);
+        this.effets.jouer(1.1, () => {}).then(() => {
+            navire.relacher();
+            this.vignette.fermer();
+        });
+        return bouches;
+    }
+
+    /**
+     * Joue l'arrivée d'une arme spéciale sur les cases touchées.
+     * @returns {Promise<boolean>} true si elle a été jouée : les tirs suivants n'ont plus besoin d'obus
+     */
+    async animerArme(nomGrille, { nom, navire: nomNavire }, cases, { allie = false } = {}) {
+        if (CALME || !cases.length) return false;
+        const lieux = cases.map(([x, y]) => this.#lieu(nomGrille, x, y, 0.1));
+        const [x, y] = cases[0];
+        const auCanon = nomGrille === 'ennemie' && !['Raid aérien', 'Torpille'].includes(nom);
+        const navire = auCanon ? mettreEnJoue([...this.navires.alliee.values()], { nom: nomNavire, allie }, lieux[0]) : null;
+        await this.effets.anime.arme(nom, lieux, {
+            bouches: navire ? await this.#ouvrirLeFeu(navire, lieux[0], { tourelles: nom === 'Bordée' ? 3 : 1 }) : [],
+            loin: this.#horizon(nomGrille, lieux[0]),
+            bord: this.#lieu(nomGrille, -1.6, y, 0),
+            colonne: [this.#lieu(nomGrille, x, 0), this.#lieu(nomGrille, x, this.taille - 1)],
+        });
+        return true;
     }
 
     /** Animation d'impact : gerbe d'eau, explosion ou éclat. */
@@ -584,7 +691,7 @@ export class Scene3D {
         if (resultat === 'touche') this.effets.explosion(lieu, 1);
         else if (resultat === 'coule') this.effets.explosion(lieu, 2);
         else if (resultat === 'pose') this.effets.remous(lieu);
-        else if (resultat === 'caisse') this.effets.eclat(lieu, COULEURS.caisse);
+        else if (resultat === 'caisse') this.effets.anime.butin(lieu);
         else if (resultat === 'brouille') this.effets.eclat(lieu, COULEURS.brouille);
         else this.effets.gerbe(lieu);
     }

@@ -143,6 +143,14 @@
     .jauge > * {
         @apply block h-full rounded-full bg-vif;
     }
+    /* Petite image dans un coin de la mer : le canon qui tire (jeu/anime/Plateau.js) */
+    .vignette {
+        @apply absolute z-[1] pointer-events-none border-4 border-blanc ;
+        border-radius: 14px;
+    }
+    .vignette span {
+        @apply absolute left-0 bottom-0 bg-blanc text-encre text-sm font-semibold ps-1.5 pe-3 pt-0.5 rounded-tr-xl;
+    }
     .annonce {
         @apply text-blanc font-affiche uppercase text-5xl sm:text-7xl;
         letter-spacing: -0.03em;

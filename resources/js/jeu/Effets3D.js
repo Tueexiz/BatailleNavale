@@ -1,17 +1,18 @@
 /**
- * Effets spéciaux : obus, gerbes d'eau, explosions, feu et fumée.
+ * Effets spéciaux du jeu. Les effets en volume (obus, gerbes, explosions, armes) sont dans
+ * anime/EffetsAnime.js ; ici : le déroulé des animations, les ondes sur l'eau et les étincelles.
  *
- * Feu, fumée et gouttes sont des PARTICULES : des milliers de petites images rondes,
- * chacune avec une position, une vitesse et une durée de vie. Elles sont dessinées
- * en un seul appel (THREE.Points). Le stock est fixe : une particule morte est réutilisée.
+ * Les étincelles sont des PARTICULES : des centaines de petites images rondes, chacune avec
+ * une position, une vitesse et une durée de vie. Elles sont dessinées en un seul appel
+ * (THREE.Points). Le stock est fixe : une particule morte est réutilisée.
  */
 import * as THREE from 'three';
+import { EffetsAnime } from './anime/EffetsAnime';
 
 const alea = (min, max) => min + Math.random() * (max - min);
 
 class Particules {
-    /** @param {boolean} lumineuses  true : les couleurs s'additionnent (feu) ; false : elles se recouvrent (fumée, eau) */
-    constructor(scene, nombre, lumineuses) {
+    constructor(scene, nombre) {
         this.nombre = nombre;
         this.suivante = 0;
         this.vies = new Float32Array(nombre); // secondes restantes
@@ -28,7 +29,7 @@ class Particules {
             uniforms: { image: { value: creerImageFumee() }, hauteur: { value: 800 } },
             transparent: true,
             depthWrite: false,
-            blending: lumineuses ? THREE.AdditiveBlending : THREE.NormalBlending,
+            blending: THREE.AdditiveBlending, // les couleurs s'additionnent
             vertexShader: /* glsl */ `
                 attribute vec4 couleur;
                 attribute vec2 forme;
@@ -56,7 +57,7 @@ class Particules {
         });
         this.points = new THREE.Points(geometrie, this.materiau);
         this.points.frustumCulled = false; // les particules bougent : on ne calcule pas leur boîte
-        this.points.renderOrder = lumineuses ? 4 : 3;
+        this.points.renderOrder = 4;
         scene.add(this.points);
     }
 
@@ -94,8 +95,7 @@ class Particules {
 export class Effets3D {
     constructor(scene) {
         this.scene = scene;
-        this.fumees = new Particules(scene, 1600, false);
-        this.feux = new Particules(scene, 900, true);
+        this.feux = new Particules(scene, 900);
         this.animations = []; // effets en cours : { debut, duree, maj, finir }
         this.foyers = []; // endroits qui brûlent : { position, force }
         this.temps = 0;
@@ -103,10 +103,7 @@ export class Effets3D {
         // Un seul éclair de lumière, réutilisé par toutes les explosions
         this.eclair = new THREE.PointLight(0xffa050, 0, 9, 1.6);
         scene.add(this.eclair);
-        this.obus = new THREE.Mesh(
-            new THREE.SphereGeometry(0.055, 10, 8).scale(1, 1, 2.6),
-            new THREE.MeshBasicMaterial({ color: 0xffd9a0 }),
-        );
+        this.anime = new EffetsAnime(this, scene); // les effets en volume
     }
 
     /**
@@ -120,62 +117,22 @@ export class Effets3D {
         });
     }
 
-    /** Un obus en cloche de `depart` à `arrivee`, avec une traînée de fumée. */
-    async tirerObus(depart, arrivee, duree) {
-        const obus = this.obus.clone();
-        this.scene.add(obus);
-        const hauteur = 1.5 + depart.distanceTo(arrivee) * 0.16;
-        const position = (p) => new THREE.Vector3().lerpVectors(depart, arrivee, p).setY(
-            THREE.MathUtils.lerp(depart.y, arrivee.y, p) + Math.sin(p * Math.PI) * hauteur,
-        );
-        await this.jouer(duree, (p) => {
-            obus.position.copy(position(p));
-            obus.lookAt(position(Math.min(1.02, p + 0.02)));
-            this.fumees.emettre(obus.position, new THREE.Vector3(alea(-0.1, 0.1), 0.05, alea(-0.1, 0.1)), {
-                vie: 0.7, taille: [0.1, 0.32], couleur: [[0.75, 0.72, 0.68], [0.5, 0.5, 0.52]], opacite: 0.35,
-            });
-        });
-        this.scene.remove(obus);
+    /** Un obus en cloche de `depart` à `arrivee`. */
+    tirerObus(depart, arrivee, duree, options) {
+        return this.anime.tirerObus(depart, arrivee, duree, options);
     }
 
-    /** Raté : colonne d'eau et cercle d'écume. */
-    gerbe(position, teinte = [0.85, 0.93, 1]) {
-        for (let i = 0; i < 75; i++) {
-            const angle = alea(0, 6.28);
-            const ecart = alea(0, 0.55) * Math.random();
-            this.fumees.emettre(
-                position.clone().add(new THREE.Vector3(Math.cos(angle) * 0.08, 0, Math.sin(angle) * 0.08)),
-                new THREE.Vector3(Math.cos(angle) * ecart, alea(1.2, 4.2) * (1 - ecart), Math.sin(angle) * ecart),
-                { vie: alea(0.7, 1.5), taille: [0.1, alea(0.22, 0.5)], couleur: [teinte, teinte.map((c) => c * 0.85)], opacite: 0.55, gravite: 4.6 },
-            );
-        }
-        this.#onde(position, 0xdff2ff, 0.95, 1.5);
+    /** Raté : couronne d'eau et cercle d'écume. */
+    gerbe(position) {
+        return this.anime.gerbe(position);
     }
 
-    /** Touché : boule de feu, étincelles, fumée noire, éclair. force 1 = touché, 2 = coulé. */
+    /** Touché : boule de feu, débris, fumée, éclair. force 1 = touché, 2 = coulé. */
     explosion(position, force = 1) {
-        const centre = position.clone().setY(position.y + 0.25);
-        for (let i = 0; i < 26 * force; i++) {
-            this.feux.emettre(centre.clone().add(hasard(0.12 * force)), hasard(1.3 * force).setY(alea(0.2, 1.8) * force), {
-                vie: alea(0.35, 0.85), taille: [0.3, alea(0.8, 1.5) * force ** 0.5], couleur: [[1, 0.72, 0.3], [0.75, 0.1, 0.01]], opacite: 0.55, frein: 2.2,
-            });
-        }
-        for (let i = 0; i < 34 * force; i++) {
-            this.feux.emettre(centre, hasard(3.2).setY(alea(1.5, 5)), {
-                vie: alea(0.5, 1.2), taille: [0.075, 0.03], couleur: [[1, 0.85, 0.5], [1, 0.25, 0.03]], gravite: 6,
-            });
-        }
-        for (let i = 0; i < 24 * force; i++) {
-            this.fumees.emettre(centre.clone().add(hasard(0.2)), hasard(0.6).setY(alea(0.5, 1.7)), {
-                vie: alea(1.4, 2.8), taille: [0.4, alea(1.1, 2)], couleur: [[0.1, 0.085, 0.075], [0.28, 0.27, 0.27]], opacite: 0.6, frein: 0.9,
-            });
-        }
-        this.#onde(position, 0xffc890, 1.1 * force, 0.8);
-        this.eclair.position.copy(centre).setY(1.1);
-        this.jouer(0.55, (p) => (this.eclair.intensity = 60 * force * (1 - p) ** 2));
+        return this.anime.explosion(position, force);
     }
 
-    /** Éclat coloré sans feu (caisse ramassée, tir brouillé). */
+    /** Éclat coloré sans feu (tir brouillé). */
     eclat(position, couleur) {
         const c = new THREE.Color(couleur).toArray();
         for (let i = 0; i < 60; i++) {
@@ -183,16 +140,16 @@ export class Effets3D {
                 vie: alea(0.6, 1.3), taille: [0.16, 0.04], couleur: [c, c], opacite: 0.9, gravite: 3,
             });
         }
-        this.#onde(position, couleur, 1, 1);
+        this.onde(position, couleur, 1, 1);
     }
 
     /** Un navire ou une caisse vient d'être posé sur l'eau. */
     remous(position) {
-        this.#onde(position, 0xdff2ff, 0.8, 0.9);
+        this.onde(position, 0xdff2ff, 0.8, 0.9);
     }
 
     /** Cercle qui s'élargit sur l'eau. */
-    async #onde(position, couleur, rayon, duree) {
+    async onde(position, couleur, rayon, duree) {
         const materiau = new THREE.MeshBasicMaterial({ color: couleur, transparent: true, depthWrite: false });
         const anneau = new THREE.Mesh(FORME_ONDE, materiau);
         anneau.rotation.x = -Math.PI / 2;
@@ -206,7 +163,8 @@ export class Effets3D {
         materiau.dispose();
     }
 
-    animer(temps, delta) {
+    /** @param {number} heureMer  l'heure de la mer : elle peut être figée, alors que `temps` avance toujours */
+    animer(temps, delta, heureMer = temps) {
         this.temps = temps;
         this.animations = this.animations.filter((a) => {
             const p = Math.min(1, (temps - a.debut) / a.duree);
@@ -215,28 +173,14 @@ export class Effets3D {
             return p < 1;
         });
 
-        // Les foyers : un peu de feu et de fumée à chaque image (au plus 24 foyers, choisis au hasard)
-        const chance = Math.min(1, 24 / Math.max(1, this.foyers.length)) * Math.min(delta, 0.05);
-        for (const { position, force } of this.foyers) {
-            if (Math.random() < 9 * chance * force) {
-                this.feux.emettre(position.clone().add(hasard(0.11).setY(0)), hasard(0.06).setY(alea(0.25, 0.6)), {
-                    vie: alea(0.4, 0.8), taille: [0.26, 0.07], couleur: [[1, 0.55, 0.14], [0.7, 0.08, 0.01]], opacite: 0.75,
-                });
-            }
-            if (Math.random() < 6 * chance) {
-                this.fumees.emettre(position.clone().setY(position.y + 0.2), new THREE.Vector3(alea(0.08, 0.2), alea(0.35, 0.6), alea(-0.05, 0.05)), {
-                    vie: alea(2, 3.4), taille: [0.16, alea(0.55, 0.85)], couleur: [[0.06, 0.055, 0.05], [0.24, 0.24, 0.25]], opacite: 0.42,
-                });
-            }
-        }
-        this.fumees.animer(delta);
+        this.anime.animer(heureMer, delta, this.foyers);
         this.feux.animer(delta);
     }
 
     /** Taille des particules en pixels : dépend de la hauteur de l'image et de l'angle de vue. */
     redimensionner(hauteurPixels, angleDeVue) {
         const echelle = hauteurPixels / (2 * Math.tan(THREE.MathUtils.degToRad(angleDeVue) / 2));
-        this.fumees.materiau.uniforms.hauteur.value = this.feux.materiau.uniforms.hauteur.value = echelle;
+        this.feux.materiau.uniforms.hauteur.value = echelle;
     }
 }
 

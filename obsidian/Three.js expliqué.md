@@ -41,7 +41,7 @@ Plus :
 - Mesure (avant la mer à vagues) sur une RTX 3070 Ti, en 16v16 avec 80 navires : **2,9 ms** par image (il faut moins de 16 ms pour 60 images/s).
 
 ## Les navires : de Blender au navigateur
-1. `scripts/blender/*.py` : chaque navire est **construit par un script Python** dans Blender (coque, tourelles, mâts). `tout.sh` les refait tous.
+1. `scripts/blender/flotte.py` : chaque navire est **construit par du code Python** dans Blender (coque, tourelles, équipage), façon film d'animation. `tout.sh` les refait tous.
 2. Export en **.glb** (le format 3D du web), compressé avec **Draco**, dans `public/modeles/`
 3. `GLTFLoader` + `DRACOLoader` le chargent dans Three.js
 - Le fichier n'est téléchargé qu'**une fois**, puis **cloné** : les copies partagent la même géométrie.
@@ -77,7 +77,11 @@ Plus :
 | `Lettres.js` | Le mot géant en 3D planté dans la mer |
 | `FlotteEnMer.js` | Décor de l'accueil, de la connexion et des écrans de fin (rien à cliquer) |
 | `Flotte3D.js` | Chargement des navires, houle, radars, naufrage |
-| `Effets3D.js` | Obus, gerbes d'eau, explosions, fumée (particules) |
+| `Effets3D.js` | Déroulé des animations, ondes sur l'eau, étincelles (particules) |
+| `anime/EffetsAnime.js` | Effets en volume : obus, gerbes, explosions, une animation par arme |
+| `anime/Bouffees.js` | Les bouffées de feu, de fumée et d'eau : une seule forme dessinée des centaines de fois (InstancedMesh) |
+| `anime/Vie.js` | Mouettes, dauphins, avion, fumée des cheminées |
+| `anime/Plateau.js` | La vignette qui filme le canon, et la caméra cinéma |
 | `modeles.js` | Quel fichier pour quel navire (sans Three.js, utilisable par l'interface) |
 | `reglesPlacement.js` | **Règles seulement**, sans 3D : cases d'un bateau, dépassement, superposition |
 | `placement.js` | **Chef d'orchestre** du placement : relie les boutons, les règles et la 3D |

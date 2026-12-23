@@ -156,3 +156,9 @@ Les PR #1 à #6 sont fusionnées dans `main`. Objectif du jour : terminer toutes
 - Nouveau test `BateauTest` (8 tests). Deux anciens tests comptent maintenant la prime de niveau.
 - 157 tests OK. Vérifié dans le navigateur : achats, inventaire, arme du porte-avions prête au premier tour, 375 px.
 - Reste : ajouter BATEAU au diagramme `docs/MCD.drawio`, régler les prix en jouant
+
+### Navires façon film d'animation et tirs en 3D (2026-12-23)
+- Nouvelle flotte dans Blender : coques rondes, couleurs du site, équipage à pompon → [[Three.js expliqué]]
+- Tirs en volume : la tourelle vise et tire (filmée dans une vignette), explosions, naufrages, une animation par arme spéciale. Bouton « Cinéma » : la caméra suit l'obus.
+- Mouettes, dauphins et avion en patrouille. Rien de tout ça ne montre où sont les navires ennemis.
+- 157 tests OK. Vérifié : partie contre l'IA jusqu'à la défaite, 16v16 affiché et fluide, 375 px. Non testé : vrai téléphone.

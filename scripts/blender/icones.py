@@ -17,7 +17,7 @@ for nom, taille in (('porte-avions', 5), ('cuirasse', 4), ('croiseur', 3), ('sou
     # Caméra orthographique (sans perspective), de profil ; même échelle pour tous : 100 pixels = 1 case
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.type, cam.data.ortho_scale = 'ORTHO', taille
-    cam.location, cam.rotation_euler = (0, -20, 0.46), (math.pi / 2, 0, 0)
+    cam.location, cam.rotation_euler = (0, -20, 0.53), (math.pi / 2, 0, 0)
     sc.collection.objects.link(cam)
     sc.camera = cam
     for angle, force in ((50, 4.5), (-40, 1.5)):
@@ -26,7 +26,8 @@ for nom, taille in (('porte-avions', 5), ('cuirasse', 4), ('croiseur', 3), ('sou
         soleil.rotation_euler = (math.radians(50), 0, math.radians(angle))
         sc.collection.objects.link(soleil)
     sc.render.film_transparent = True
-    sc.render.resolution_x, sc.render.resolution_y = taille * 100, 120
+    sc.view_settings.view_transform = 'Standard'  # couleurs franches, comme dans le jeu
+    sc.render.resolution_x, sc.render.resolution_y = taille * 100, 142
     sc.render.image_settings.file_format = 'WEBP'
     sc.render.image_settings.color_mode = 'RGBA'
     sc.render.filepath = os.path.join(DOSSIER, 'icones', nom + '.webp')
