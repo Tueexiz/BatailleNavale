@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\Salon;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +26,16 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $joueur = $request->authenticate();
+
+        return $joueur->demandeUnCode()
+            ? CodeConnexionController::demander($request, $joueur, $request->boolean('remember'))
+            : self::connecter($request, $joueur, $request->boolean('remember'));
+    }
+
+    public static function connecter(Request $request, User $joueur, bool $souvenir): RedirectResponse
+    {
+        Auth::login($joueur, $souvenir);
 
         $request->session()->regenerate();
         $request->user()->noterActivite(forcer: true); // repasse « en ligne »

@@ -40,6 +40,10 @@
             <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
         </div>
 
+        {{-- Piège à robots : invisible et hors du parcours clavier, un robot le remplit --}}
+        <div class="absolute -left-[9999px]" aria-hidden="true"><input type="text" name="info_sup" tabindex="-1" autocomplete="off"></div>
+        <x-input-error :messages="$errors->get('info_sup')" />
+
         <x-primary-button class="w-full">S'engager</x-primary-button>
 
         <p class="text-center text-sm text-encre/80">

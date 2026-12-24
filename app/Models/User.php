@@ -2,18 +2,21 @@
 
 namespace App\Models;
 
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Notifications\Notification;
 
 /**
  * Entité JOUEUR du MCD. On garde la table "users" car c'est celle
  * qu'utilise l'authentification de Laravel.
  */
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     use HasFactory, Notifiable;
 
@@ -27,7 +30,34 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'derniere_activite_at' => 'datetime',
+            'double_verification' => 'boolean',
         ];
+    }
+
+    /* =====================================================================
+     * Emails (textes dans app/Notifications/EmailDuJeu.php)
+     * ===================================================================== */
+
+    /** Envoie un email. Renvoie false si le serveur d'emails ne répond pas : la page le dit, au lieu de planter. */
+    public function envoyer(Notification $email): bool
+    {
+        return rescue(function () use ($email) {
+            $this->notify($email);
+
+            return true;
+        }, false);
+    }
+
+    /** Appelé par Laravel à l'inscription, et par « Renvoyer l'email ». */
+    public function sendEmailVerificationNotification(): bool
+    {
+        return $this->envoyer(new VerifyEmail);
+    }
+
+    /** L'adresse doit être confirmée : sinon une faute de frappe enfermerait le joueur dehors. */
+    public function demandeUnCode(): bool
+    {
+        return $this->double_verification && $this->hasVerifiedEmail();
     }
 
     /* =====================================================================

@@ -25,7 +25,17 @@ Route::get('/sitemap.xml', fn () => response('<?xml version="1.0" encoding="UTF-
     .'</urlset>')
     ->header('Content-Type', 'application/xml; charset=utf-8'));
 
+// Le compte reste ouvert sans adresse confirmée : c'est là qu'on corrige une faute de frappe
 Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::put('/profile/double-verification', [ProfileController::class, 'doubleVerification'])->name('profile.double-verification');
+    Route::post('/presence', PresenceController::class)->name('presence'); // heartbeat de toutes les pages
+});
+
+// Pour jouer, l'adresse email doit être confirmée (anti-robots)
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/accueil', AccueilController::class)->name('accueil');           // Maquette 03
 
     // Parties
@@ -46,7 +56,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties/{partie}/temps-ecoule', [PartieController::class, 'tempsEcoule'])->name('parties.temps-ecoule');
     Route::post('/parties/{partie}/presence', [PartieController::class, 'presence'])->name('parties.presence');
     Route::post('/parties/{partie}/forfait', [PartieController::class, 'forfait'])->name('parties.forfait');
-    Route::post('/presence', PresenceController::class)->name('presence'); // heartbeat de toutes les pages
 
     // Salons multijoueur (maquette 06)
     Route::get('/salons', [SalonController::class, 'index'])->name('salons.index');
@@ -77,10 +86,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/amis/{ami}/refuser', [AmiController::class, 'refuser'])->name('amis.refuser');
     Route::post('/amis/{ami}/annuler', [AmiController::class, 'annuler'])->name('amis.annuler');
     Route::post('/amis/{ami}/retirer', [AmiController::class, 'retirer'])->name('amis.retirer');
-
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
 require __DIR__.'/auth.php';

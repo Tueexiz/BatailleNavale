@@ -34,7 +34,24 @@ class ProfileController extends Controller
 
         $request->user()->save();
 
+        if ($request->user()->wasChanged('email')) {
+            $request->user()->sendEmailVerificationNotification();
+        }
+
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
+    }
+
+    /** Active ou coupe la double vérification. Le mot de passe est demandé dans les deux sens. */
+    public function doubleVerification(Request $request): RedirectResponse
+    {
+        $donnees = $request->validateWithBag('doubleVerification', [
+            'password' => ['required', 'current_password'],
+            'activer' => ['required', 'boolean'],
+        ]);
+        abort_if($donnees['activer'] && ! $request->user()->hasVerifiedEmail(), 403); // le code n'arriverait pas
+        $request->user()->forceFill(['double_verification' => $donnees['activer']])->save();
+
+        return Redirect::route('profile.edit')->with('status', 'double-verification');
     }
 
     /**

@@ -31,10 +31,11 @@ class RegisteredUserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
+            'info_sup' => ['prohibited'], // piège à robots : champ caché, un humain le laisse vide
             'pseudo' => ['required', 'string', 'min:3', 'max:30', 'alpha_dash', 'unique:'.User::class],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-        ]);
+        ], ['info_sup' => 'Inscription refusée. Recharge la page et réessaie.']);
 
         $user = User::create([
             'pseudo' => $request->pseudo,

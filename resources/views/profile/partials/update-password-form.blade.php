@@ -1,6 +1,6 @@
 <section>
     <header>
-        <h2 class="titre-section max-lg:sr-only">
+        <h2 class="titre-section">
             {{ __('Update Password') }}
         </h2>
 
