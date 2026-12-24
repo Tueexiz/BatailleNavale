@@ -1,0 +1,45 @@
+# Bataille Navale en ligne. Aucun port publié : le proxy nginx du serveur y accède
+# par le réseau infra_sovereign_net. Les réglages secrets sont dans deploy/.env (hors git).
+x-commun: &commun
+  image: bataille-navale
+  restart: always
+  env_file: .env
+  volumes: ["donnees:/donnees"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  bataille:
+    <<: *commun
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args: { DOMAINE: "${DOMAINE:?DOMAINE manquant}" }
+    container_name: bataille_web
+    networks: [interne, proxy]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/up"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+  bataille-reverb:
+    <<: *commun
+    container_name: bataille_reverb
+    command: ["php", "artisan", "reverb:start"]
+    networks: [interne, proxy]
+    healthcheck: { disable: true }
+    depends_on: { bataille: { condition: service_healthy } }
+  bataille-chronos:
+    <<: *commun
+    container_name: bataille_chronos
+    command: ["php", "artisan", "schedule:work"]
+    networks: [interne]
+    healthcheck: { disable: true }
+    depends_on: { bataille: { condition: service_healthy } }
+
+volumes:
+  donnees:
+networks:
+  interne:
+  proxy: { name: infra_sovereign_net, external: true }
