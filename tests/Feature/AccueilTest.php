@@ -10,10 +10,25 @@ class AccueilTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_un_invite_est_redirige_vers_la_connexion(): void
+    public function test_un_invite_voit_la_presentation_et_doit_se_connecter_pour_jouer(): void
     {
-        $this->get('/')->assertRedirect('/accueil');
+        $this->get('/')->assertOk()->assertSee('Bataille navale en ligne')->assertDontSee('noindex');
         $this->get('/accueil')->assertRedirect('/login');
+        $this->get('/login')->assertSee('noindex');
+    }
+
+    public function test_un_joueur_connecte_va_droit_a_son_accueil(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/')->assertRedirect('/accueil');
+    }
+
+    public function test_les_moteurs_de_recherche_trouvent_le_plan_du_site(): void
+    {
+        config(['app.url' => 'https://exemple.fr']);
+
+        $this->get('/robots.txt')->assertOk()->assertSee('Sitemap: https://exemple.fr/sitemap.xml');
+        $this->get('/sitemap.xml')->assertOk()->assertSee('<loc>https://exemple.fr/</loc>', false);
+        $this->get('/')->assertSee('<link rel="canonical" href="https://exemple.fr/">', false);
     }
 
     public function test_l_accueil_affiche_niveau_et_monnaie(): void

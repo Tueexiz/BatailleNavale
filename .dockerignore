@@ -1,0 +1,16 @@
+.git
+.github
+.claude
+.playwright-mcp
+.env
+.env.*
+node_modules
+vendor
+public/build
+public/hot
+docs
+obsidian
+tests
+database/*.sqlite*
+storage/logs/*.log
+deploy/.env
