@@ -299,37 +299,6 @@
     .vitrine-series dt span {
         @apply ms-2;
     }
-    /* Présentation publique : le titre dans la mer, puis le texte sur le bleu */
-    .presentation-titre {
-        @apply text-blanc font-semibold text-balance;
-        font-size: clamp(1.9rem, 3.3vw, 3.4rem);
-        line-height: 1.08;
-        letter-spacing: -0.03em;
-    }
-    .presentation {
-        @apply max-w-6xl mx-auto px-5 lg:px-11 py-16 lg:py-28 space-y-16 lg:space-y-28 lg:text-lg;
-    }
-    .presentation section {
-        @apply grid gap-6 lg:grid-cols-[1fr_1.6fr] lg:gap-16 scroll-mt-10;
-    }
-    .presentation h2 {
-        @apply font-semibold text-balance;
-        font-size: clamp(1.6rem, 2.6vw, 2.6rem);
-        line-height: 1.1;
-        letter-spacing: -0.03em;
-    }
-    .presentation :is(dl, ol) {
-        @apply space-y-6;
-    }
-    .presentation ol {
-        @apply mt-6 list-decimal ps-6;
-    }
-    .presentation dt {
-        @apply font-semibold text-xl;
-    }
-    .presentation dd {
-        @apply mt-1 max-w-[60ch] text-pretty;
-    }
     /* Pages à panneaux (profil, salons, compte) : le titre est en 3D dans la mer, les panneaux glissent dessous */
     .sous-titre-en-mer {
         padding-top: clamp(13rem, 46vh, 30rem);

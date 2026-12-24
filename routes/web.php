@@ -11,19 +11,22 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SalonController;
 use Illuminate\Support\Facades\Route;
 
-// La racine présente le jeu aux visiteurs ; un joueur connecté va droit à son accueil
-Route::get('/', fn () => auth()->check() ? redirect()->route('accueil') : view('presentation'))->name('presentation');
+// La racine : le titre 3D et l'inscription ; un joueur connecté va droit à son accueil
+Route::get('/', fn () => auth()->check() ? redirect()->route('accueil') : view('auth.register', ['racine' => true]))->name('presentation');
+// Les règles se lisent sans compte : c'est aussi la page que Google peut lire
+Route::view('/regles', 'regles')->name('regles');
 
 // Pour les moteurs de recherche : l'adresse vient de APP_URL, elle suit donc le nom de domaine
 Route::get('/robots.txt', fn () => response("User-agent: *\nDisallow:\n\nSitemap: ".rtrim(config('app.url'), '/')."/sitemap.xml\n")
     ->header('Content-Type', 'text/plain; charset=utf-8'));
 Route::get('/sitemap.xml', fn () => response('<?xml version="1.0" encoding="UTF-8"?>'."\n"
-    .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'.e(rtrim(config('app.url'), '/').'/').'</loc></url></urlset>')
+    .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    .collect(['/', '/regles'])->map(fn ($page) => '<url><loc>'.e(rtrim(config('app.url'), '/').$page).'</loc></url>')->implode('')
+    .'</urlset>')
     ->header('Content-Type', 'application/xml; charset=utf-8'));
 
 Route::middleware('auth')->group(function () {
     Route::get('/accueil', AccueilController::class)->name('accueil');           // Maquette 03
-    Route::view('/regles', 'regles')->name('regles');
 
     // Parties
     Route::post('/parties/ia', [PartieController::class, 'creerContreIA'])->name('parties.ia');

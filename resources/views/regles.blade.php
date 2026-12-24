@@ -1,6 +1,9 @@
 {{-- Règles : un chapitre à la fois, écrit sur la mer --}}
 <x-app-layout>
-    <x-slot name="titre">Règles</x-slot>
+    <x-slot name="seo">
+        <x-seo chemin="/regles" titre="Règles de la bataille navale · Bataille Navale"
+            description="Les règles de la bataille navale en ligne : placer ses 5 navires, tirer, couler la flotte ennemie. Avec les armes spéciales, les séries de tirs et le jeu en équipe." />
+    </x-slot>
     <x-slot name="surScene">1</x-slot>
 
     <x-vitrine titre="Comment jouer" :chapitres="[
@@ -70,7 +73,9 @@
                 <li>Un navire coulé perd son arme. Protège les mieux armés.</li>
                 <li>Les bateaux de la boutique rechargent leur arme plus vite. Ils gardent la même taille.</li>
             </ul>
-            <p><a href="{{ route('boutique') }}" class="lien">Voir les armes à la boutique</a></p>
+            @auth
+                <p><a href="{{ route('boutique') }}" class="lien">Voir les armes à la boutique</a></p>
+            @endauth
         </x-vitrine-texte>
 
         <x-vitrine-texte cle="series">
