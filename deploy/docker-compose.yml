@@ -1,5 +1,5 @@
-# Bataille Navale en ligne. Aucun port publié : le proxy nginx du serveur y accède
-# par le réseau infra_sovereign_net. Les réglages secrets sont dans deploy/.env (hors git).
+# Bataille Navale en ligne. Ports ouverts sur la machine seulement (Tailscale) ;
+# le proxy nginx du serveur passe par le réseau infra_sovereign_net. Les réglages secrets sont dans deploy/.env (hors git).
 x-commun: &commun
   image: bataille-navale
   restart: always
@@ -15,8 +15,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-      args: { DOMAINE: "${DOMAINE:?DOMAINE manquant}" }
     container_name: bataille_web
+    ports: ["127.0.0.1:8010:8000"]
     networks: [interne, proxy]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/up"]
@@ -26,6 +26,7 @@ services:
   bataille-reverb:
     <<: *commun
     container_name: bataille_reverb
+    ports: ["127.0.0.1:8011:8080"]
     command: ["php", "artisan", "reverb:start"]
     networks: [interne, proxy]
     healthcheck: { disable: true }

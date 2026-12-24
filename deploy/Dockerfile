@@ -5,9 +5,8 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-# Adresse publique du temps réel (Reverb), écrite dans le JavaScript au moment de la compilation.
-ARG DOMAINE
-ENV VITE_REVERB_APP_KEY=bataille-navale VITE_REVERB_HOST=$DOMAINE VITE_REVERB_PORT=443 VITE_REVERB_SCHEME=https
+# Pas d'adresse ici : le JavaScript reprend celle du site (voir resources/js/echo.js).
+ENV VITE_REVERB_APP_KEY=bataille-navale VITE_REVERB_SCHEME=https
 RUN npm run build
 
 FROM composer:2 AS dependances
