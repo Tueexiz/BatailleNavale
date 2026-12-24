@@ -8,7 +8,13 @@
         </x-slot>
     @endif
 
-    <h1 class="font-titre text-xl lg:text-2xl mb-3 lg:mb-6">Créer un compte</h1>
+    {{-- À la racine, le titre de la page est celui du jeu : à l'écran, ce sont les lettres 3D --}}
+    @if ($racine)
+        <h1 class="sr-only">Bataille Navale en ligne, gratuite et en 3D</h1>
+        <h2 class="font-titre text-xl lg:text-2xl mb-3 lg:mb-6">Créer un compte</h2>
+    @else
+        <h1 class="font-titre text-xl lg:text-2xl mb-3 lg:mb-6">Créer un compte</h1>
+    @endif
 
     <form method="POST" action="{{ route('register') }}" class="space-y-3 lg:space-y-5">
         @csrf

@@ -12,7 +12,8 @@ class AccueilTest extends TestCase
 
     public function test_un_invite_arrive_sur_l_inscription_et_doit_se_connecter_pour_jouer(): void
     {
-        $this->get('/')->assertOk()->assertSee('Créer un compte')->assertDontSee('noindex');
+        $this->get('/')->assertOk()->assertSee('Créer un compte')->assertDontSee('noindex')
+            ->assertSee('<h1 class="sr-only">Bataille Navale en ligne', false);
         $this->get('/accueil')->assertRedirect('/login');
         $this->get('/login')->assertSee('noindex');
     }
