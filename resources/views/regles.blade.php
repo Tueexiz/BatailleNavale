@@ -15,6 +15,7 @@
         'series' => ['nom' => 'Les séries de tirs', 'mot' => ['SÉRIES'], 'vue' => 'Torpilleur'],
         'equipe' => ['nom' => 'En ligne et en équipe', 'mot' => ['ÉQUIPE'], 'vue' => 'equipe'],
         'chrono' => ['nom' => 'Chrono et déconnexion', 'mot' => ['CHRONO'], 'vue' => 'Sous-marin'],
+        'questions' => ['nom' => 'Questions', 'mot' => ['QUESTIONS']],
     ]">
         <x-vitrine-texte cle="essentiel" titre="Comment jouer à la bataille navale">
             <p class="vitrine-phrase">Coule les 5 navires ennemis avant de perdre les tiens.</p>
@@ -108,6 +109,15 @@
                 <li>En 1 contre 1, si l'autre ne revient pas, tu peux réclamer la victoire, avec ses récompenses.</li>
                 <li>En équipe, les tours d'un absent passent. La victoire se réclame si toute l'équipe adverse est partie.</li>
             </ul>
+        </x-vitrine-texte>
+
+        <x-vitrine-texte cle="questions" titre="Questions fréquentes">
+            <p class="vitrine-phrase">Gratuit, dans le navigateur, sur ordinateur et sur téléphone.</p>
+            <dl class="space-y-3">
+                <div><dt><strong>Peut-on jouer à deux, avec un ami ?</strong></dt><dd>Oui. Crée un salon et donne-lui le code : chacun joue sur son appareil.</dd></div>
+                <div><dt><strong>Peut-on jouer seul ?</strong></dt><dd>Oui, contre l'IA, sans limite de temps.</dd></div>
+                <div><dt><strong>Faut-il un compte ?</strong></dt><dd>Oui, avec une adresse email à confirmer. Il garde tes pièces, ton niveau et tes bateaux.</dd></div>
+            </dl>
         </x-vitrine-texte>
     </x-vitrine>
 </x-app-layout>
