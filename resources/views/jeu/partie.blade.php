@@ -11,19 +11,19 @@
             'urlPresence' => route('parties.presence', $partie),
             'urlForfait' => route('parties.forfait', $partie),
          ]))"
-         :class="film && 'en-film'" class="xl:relative xl:h-dvh xl:min-h-[640px] xl:overflow-hidden">
+         :class="film && 'en-film'" class="relative h-dvh xl:min-h-[640px] overflow-hidden">
 
-        {{-- Scène 3D : toute la page sur grand écran, les panneaux flottent par-dessus --}}
-        <div class="scene-mer relative h-[68dvh] min-h-[460px] xl:absolute xl:inset-0 xl:h-auto overflow-hidden">
+        {{-- Scène 3D : toute la page, l'interface flotte par-dessus --}}
+        <div class="scene-mer absolute inset-0 overflow-hidden">
             <div x-ref="scene" class="absolute inset-0" :class="monTour ? 'cursor-crosshair' : 'cursor-default'"></div>
 
             {{-- À qui le tour ? + chrono --}}
-            <div class="interface absolute top-3 inset-x-3 xl:inset-x-[300px] flex flex-col items-center gap-2 pointer-events-none text-center">
-                <div class="hud !px-7 min-w-[19rem] transition-colors duration-300" :class="monTour && '!bg-vif !text-white'" role="status">
-                    <p class="font-titre text-2xl sm:text-3xl leading-tight"
+            <div class="interface absolute top-12 xl:top-3 inset-x-2 couche:right-auto couche:w-52 xl:inset-x-[300px] flex flex-col items-center gap-2 pointer-events-none text-center">
+                <div class="hud max-xl:!px-4 max-xl:!py-2 !px-7 max-xl:w-full max-xl:max-w-md xl:min-w-[19rem] transition-colors duration-300" :class="monTour && '!bg-vif !text-white'" role="status" x-ref="haut">
+                    <p class="font-titre text-xl xl:text-3xl leading-tight"
                        x-text="texteTour"></p>
                     <p class="text-sm mt-0.5"
-                       x-text="feu ? 'Obus en vol' : !monTour ? 'Surveille ta flotte' : vue === 'alliee' ? 'Reviens à la grille ennemie pour tirer' : cible ? 'Clique pour tirer en ' + cible : 'Choisis une case de la grille rose'"></p>
+                       x-text="feu ? 'Obus en vol' : !monTour ? 'Surveille ta flotte' : vue === 'alliee' ? 'Reviens à la grille ennemie pour tirer' : cible && !tactile ? 'Clique pour tirer en ' + cible : tactile ? 'Touche une case de la grille rose' : 'Choisis une case de la grille rose'"></p>
 
                     <template x-if="monTour && (etat.prochaineArme || etat.moi.tirsBonus > 0)">
                         <p class="text-sm mt-0.5">
@@ -96,7 +96,7 @@
                     <div class="hud !p-7 max-w-md" role="dialog" aria-modal="true" aria-label="Comment jouer">
                         <p class="font-titre text-2xl text-encre" x-text="['Vise', 'Lis le résultat', 'Enchaîne les touches'][aide]"></p>
                         <p class="mt-3 text-lg leading-relaxed" x-text="[
-                            'La flotte ennemie est cachée sous la grille rose. Clique une case pour tirer dessus.',
+                            'La flotte ennemie est cachée sous la grille rose. ' + (tactile ? 'Touche' : 'Clique') + ' une case pour tirer dessus.',
                             'Point blanc : raté. Case rose en feu : touché. Continue sur les cases voisines pour couler le navire entier.',
                             'Plusieurs touches de suite débloquent des bonus, et chaque tir recharge tes armes spéciales. Coule les navires ennemis avant de perdre les tiens.'][aide]"></p>
                         <div class="mt-6 flex items-center justify-between">

@@ -5,17 +5,17 @@
     <x-fond-mer :mot="[mb_strtoupper($joueur->pseudo)]" vue="page" />
 
     {{-- "onglet" est la variable Alpine qui décide quel panneau est visible --}}
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sous-titre-en-mer space-y-6" x-data="{ onglet: '{{ $onglet }}' }">
+    <div class="max-w-5xl mx-auto coque px-3 sm:px-6 lg:px-8 lg:pb-10 sous-titre-en-mer space-y-6" x-data="{ onglet: '{{ $onglet }}' }">
 
         <h1 class="sr-only">{{ $joueur->pseudo }}</h1>
         @include('partials.messages')
 
-        <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="panneau p-1.5 w-fit flex gap-1">
+        <div class="flex lg:flex-wrap items-center justify-between gap-2 lg:gap-4">
+        <div class="panneau p-1.5 lg:w-fit max-lg:flex-1 flex gap-1">
             @foreach (['profil' => 'Profil', 'inventaire' => 'Inventaire', 'amis' => 'Amis'] as $cle => $titre)
                 <button type="button" @click="onglet = '{{ $cle }}'"
                         :class="onglet === '{{ $cle }}' && 'onglet-actif'"
-                        class="onglet !text-base">
+                        class="onglet lg:!text-base max-lg:flex-1 max-lg:!px-2">
                     {{ $titre }}
                     @if ($cle === 'amis' && $demandesRecues->count())
                         <span class="ml-1 px-1.5 rounded-full bg-vif text-white text-xs">{{ $demandesRecues->count() }}</span>
@@ -23,19 +23,22 @@
                 </button>
             @endforeach
         </div>
-            <div class="panneau px-5 py-2.5 flex gap-6 text-sm">
+            {{-- Téléphone : une seule entrée, la déconnexion est dans la page du compte --}}
+            <a href="{{ route('profile.edit') }}" class="panneau lg:hidden px-4 h-[52px] grid place-items-center text-sm font-medium">Compte</a>
+            <div class="panneau max-lg:hidden px-5 py-2.5 flex gap-6 text-sm">
                 <a href="{{ route('profile.edit') }}" class="lien">Paramètres du compte</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="lien">Se déconnecter</button></form>
             </div>
         </div>
 
+        <div class="coque-defile">
         {{-- ============ ONGLET PROFIL ============ --}}
-        <div x-show="onglet === 'profil'" class="space-y-6">
-            <section class="panneau p-6 flex flex-col sm:flex-row sm:items-center gap-6">
-                <div class="flex items-center justify-center w-20 h-20 rounded-full border-2 border-encre shrink-0">
+        <div x-show="onglet === 'profil'" class="space-y-3 lg:space-y-6">
+            <section class="panneau p-4 lg:p-6 flex items-center gap-4 lg:gap-6">
+                <div class="flex items-center justify-center w-16 h-16 lg:w-20 lg:h-20 rounded-full border-2 border-encre shrink-0">
                     <div class="text-center leading-none">
                         <div class="text-xs text-encre/80">Niv.</div>
-                        <div class="font-titre text-3xl text-encre">{{ $joueur->niveau }}</div>
+                        <div class="font-titre text-2xl lg:text-3xl text-encre">{{ $joueur->niveau }}</div>
                     </div>
                 </div>
                 <div class="flex-1">
@@ -47,7 +50,7 @@
                         <div data-jauge style="width: {{ $joueur->pourcentageXp() }}%"></div>
                     </div>
                 </div>
-                <div class="sm:text-right">
+                <div class="max-sm:hidden sm:text-right">
                     <div class="text-sm text-encre/80">Trésor</div>
                     <div class="font-titre text-2xl text-encre flex sm:justify-end items-center gap-2">
                         <x-icone-piece class="w-6 h-6" /> {{ number_format($joueur->monnaie, 0, ',', ' ') }}
@@ -55,9 +58,9 @@
                 </div>
             </section>
 
-            <section class="panneau p-6">
-                <h2 class="titre-section mb-4">Statistiques</h2>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-6">
+            <section class="panneau p-4 lg:p-6">
+                <h2 class="titre-section mb-2 lg:mb-4">Statistiques</h2>
+                <div class="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-3 lg:gap-x-4 lg:gap-y-6">
                     @include('jeu.partials.stat', ['valeur' => $stats['parties'], 'label' => 'parties jouées'])
                     @include('jeu.partials.stat', ['valeur' => $stats['victoires'], 'label' => 'victoires', 'couleur' => 'text-encre'])
                     @include('jeu.partials.stat', ['valeur' => $stats['defaites'], 'label' => 'défaites', 'couleur' => 'text-braise'])
@@ -71,8 +74,8 @@
                 </div>
             </section>
 
-            <section class="panneau p-6">
-                <h2 class="titre-section mb-4">Dernières parties</h2>
+            <section class="panneau p-4 lg:p-6">
+                <h2 class="titre-section mb-2 lg:mb-4">Dernières parties</h2>
                 @forelse ($historique as $participation)
                     @php
                         $partie = $participation->partie;
@@ -98,15 +101,15 @@
         </div>
 
         {{-- ============ ONGLET INVENTAIRE ============ --}}
-        <div x-show="onglet === 'inventaire'" x-cloak class="space-y-6">
+        <div x-show="onglet === 'inventaire'" x-cloak class="space-y-3 lg:space-y-6">
             {{-- Un emplacement par type de bateau --}}
-            <section class="panneau p-6">
-                <h2 class="titre-section mb-4">Emplacements de ta flotte</h2>
-                <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <section class="panneau p-4 lg:p-6">
+                <h2 class="titre-section mb-2 lg:mb-4">Emplacements de ta flotte</h2>
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-2 lg:gap-3">
                     @foreach ($typesBateaux as $type)
                         @php($equipe = $exemplaires->firstWhere('type_bateau_equipe_id', $type->id))
                         <div class="rounded-lg border {{ $equipe ? 'border-encre/60' : 'border-encre/20 border-dashed' }} p-3">
-                            <div class="h-14 mb-2 flex items-center"><x-icone-navire :nom="$bateaux->get($type->id)?->nom ?? $type->nom" style="width: {{ 4 + 1.2 * $type->taille }}rem" /></div>
+                            <div class="h-14 mb-2 flex items-center"><x-icone-navire :nom="$bateaux->get($type->id)?->nom ?? $type->nom" style="width: min(100%, {{ 4 + 1.2 * $type->taille }}rem)" /></div>
                             <div class="text-sm text-encre/80">{{ $type->nom }}, {{ $type->taille }} cases</div>
                             @if ($bateau = $bateaux->get($type->id))
                                 <div class="text-sm mt-1"><span class="font-titre">{{ $bateau->nom }}</span> : {{ lcfirst($bateau->phraseBonus()) }}</div>
@@ -126,8 +129,8 @@
             </section>
 
             {{-- Tous mes exemplaires --}}
-            <section class="panneau p-6">
-                <h2 class="titre-section mb-4">Mes armes ({{ $exemplaires->count() }})</h2>
+            <section class="panneau p-4 lg:p-6">
+                <h2 class="titre-section mb-2 lg:mb-4">Mes armes ({{ $exemplaires->count() }})</h2>
                 @forelse ($exemplaires as $exemplaire)
                     @php($compatibles = $typesBateaux->filter(fn ($t) => $exemplaire->arme->estCompatibleAvec($t)))
                     <div class="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-encre/20 last:border-0">
@@ -162,15 +165,15 @@
         </div>
 
         {{-- ============ ONGLET AMIS ============ --}}
-        <div x-show="onglet === 'amis'" x-cloak class="grid gap-6 md:grid-cols-2">
-            <div class="space-y-6">
+        <div x-show="onglet === 'amis'" x-cloak class="grid gap-3 lg:gap-6 md:grid-cols-2">
+            <div class="space-y-3 lg:space-y-6">
                 {{-- Recherche par pseudo (GET : on ne modifie rien) --}}
-                <section class="panneau p-6">
-                    <h2 class="titre-section mb-4">Chercher un joueur</h2>
+                <section class="panneau p-4 lg:p-6">
+                    <h2 class="titre-section mb-2 lg:mb-4">Chercher un joueur</h2>
                     <form method="GET" action="{{ route('profil') }}" class="flex gap-2">
                         <input type="hidden" name="onglet" value="amis">
                         <input type="text" name="recherche" value="{{ $recherche }}" placeholder="Pseudo…" maxlength="30"
-                               class="flex-1 rounded-md bg-white/60 border-encre/40 text-sm">
+                               class="flex-1 min-w-0 rounded-md bg-white/60 border-encre/40 text-sm">
                         <x-secondary-button type="submit">Chercher</x-secondary-button>
                     </form>
 
@@ -192,8 +195,8 @@
                     @endif
                 </section>
 
-                <section class="panneau p-6">
-                    <h2 class="titre-section mb-4">Demandes reçues ({{ $demandesRecues->count() }})</h2>
+                <section class="panneau p-4 lg:p-6">
+                    <h2 class="titre-section mb-2 lg:mb-4">Demandes reçues ({{ $demandesRecues->count() }})</h2>
                     @forelse ($demandesRecues as $demandeur)
                         <div class="flex items-center justify-between py-2 border-b border-encre/20 last:border-0">
                             <span>{{ $demandeur->pseudo }}</span>
@@ -218,8 +221,8 @@
                 </section>
             </div>
 
-            <section class="panneau p-6 h-fit">
-                <h2 class="titre-section mb-4">Mes amis ({{ $amis->count() }})</h2>
+            <section class="panneau p-4 lg:p-6 h-fit">
+                <h2 class="titre-section mb-2 lg:mb-4">Mes amis ({{ $amis->count() }})</h2>
                 @forelse ($amis as $ami)
                     <div class="flex items-center justify-between py-2 border-b border-encre/20 last:border-0">
                         <div>
@@ -237,6 +240,7 @@
                     <p class="text-sm text-encre/80">Aucun ami pour l'instant. Cherche un joueur par son pseudo.</p>
                 @endforelse
             </section>
+        </div>
         </div>
     </div>
 </x-app-layout>

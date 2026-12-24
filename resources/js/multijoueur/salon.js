@@ -15,6 +15,7 @@ import { quandLeJoueurRevient } from '../presence';
 export function salon({ etat, moiId, urls, amis = [] }) {
     return {
         etat,
+        volet: 'equipes', // téléphone : 'equipes' ou 'inviter'
         amis, // mes amis en ligne (rafraîchis par le heartbeat) : { id, pseudo, niveau, presence, dansLeSalon }
         invites: [], // ids des amis déjà invités depuis cette page
         moiId,

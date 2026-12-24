@@ -17,8 +17,8 @@ class EmailVerificationNotificationController extends Controller
             return redirect()->intended(route('accueil', absolute: false));
         }
 
-        $request->user()->sendEmailVerificationNotification();
-
-        return back()->with('status', 'verification-link-sent');
+        return $request->user()->sendEmailVerificationNotification()
+            ? back()->with('status', 'verification-link-sent')
+            : back()->withErrors(['email' => 'L\'email n\'est pas parti. Réessaie dans un instant.']);
     }
 }

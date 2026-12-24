@@ -8,12 +8,18 @@
         default => $partie->mode === 'equipe' ? 'La flotte de ton équipe a sombré' : 'Ta flotte a sombré',
     })
 
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 space-y-5">
+    <div class="coque max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 lg:pb-10 space-y-5" x-data="{ volet: 'butin' }">
         @include('jeu.partials.entete-fin', ['titre' => 'Défaite', 'coulee' => true])
 
-        <div class="grid md:grid-cols-2 gap-5">
+        <div class="volets" role="group" aria-label="Résultats">
+            @foreach (['butin' => 'Butin', 'bilan' => 'Bataille'] as $cle => $nom)
+                <button type="button" class="onglet" @click="volet = '{{ $cle }}'" :class="volet === '{{ $cle }}' && 'onglet-actif'" :aria-pressed="volet === '{{ $cle }}'">{{ $nom }}</button>
+            @endforeach
+        </div>
+
+        <div class="coque-defile grid lg:grid-cols-2 content-start gap-5">
             {{-- Bilan des dégâts subis --}}
-            <section class="entree panneau p-6 space-y-5" style="--i: 4">
+            <section class="entree panneau p-4 lg:p-6 space-y-3 lg:space-y-5 max-lg:hidden" :class="volet === 'bilan' && 'max-lg:!block'" style="--i: 4">
                 <h2 class="titre-section !text-braise">Dégâts subis</h2>
                 <div class="grid grid-cols-3 gap-3">
                     @include('jeu.partials.stat', ['valeur' => $tirsRecus, 'label' => 'tirs encaissés'])

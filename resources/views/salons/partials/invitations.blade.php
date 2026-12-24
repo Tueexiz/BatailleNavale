@@ -1,6 +1,6 @@
 {{-- Invitations à un salon reçues en direct (canal privé du joueur). Inclus dans layouts/app. --}}
 @auth
-    <div x-data="invitations({{ auth()->id() }}, '{{ route('presence') }}', {{ config('jeu.deconnexion.intervalle_presence') }})" class="fixed bottom-4 right-4 z-50 space-y-3 w-80">
+    <div x-data="invitations({{ auth()->id() }}, '{{ route('presence') }}', {{ config('jeu.deconnexion.intervalle_presence') }})" class="fixed z-50 space-y-3 max-sm:top-14 max-sm:inset-x-3 sm:bottom-4 sm:right-4 sm:w-80">
         <template x-for="invitation in liste" :key="invitation.id">
             <div class="panneau border p-4 border-encre">
                 <p class="text-sm"><span class="text-encre" x-text="invitation.de"></span> t'invite dans son salon

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,11 +35,11 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Vérifie le mot de passe et renvoie le joueur, sans le connecter (il reste peut-être un code à taper).
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): User
     {
         $this->ensureIsNotRateLimited();
 
@@ -46,7 +47,7 @@ class LoginRequest extends FormRequest
         $identifiant = $this->string('identifiant')->toString();
         $champ = str_contains($identifiant, '@') ? 'email' : 'pseudo';
 
-        if (! Auth::attempt([$champ => $identifiant, 'password' => $this->password], $this->boolean('remember'))) {
+        if (! Auth::validate([$champ => $identifiant, 'password' => $this->password])) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -55,6 +56,8 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        return Auth::getLastAttempted();
     }
 
     /**

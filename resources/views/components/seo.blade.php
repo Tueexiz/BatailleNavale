@@ -1,4 +1,4 @@
-{{-- Ce que lisent Google et les réseaux sociaux. Seule la présentation du jeu est faite pour être trouvée. --}}
+{{-- Ce que lisent Google et les réseaux sociaux. Seules la racine et les règles sont faites pour être trouvées. --}}
 @props(['titre', 'description', 'chemin' => '/'])
 @php
     $site = rtrim(config('app.url'), '/');
@@ -35,4 +35,6 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Une flotte de navires en 3D sur la mer, avec le titre Bataille Navale">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{!! json_encode($jeu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+@if ($chemin === '/')
+    <script type="application/ld+json">{!! json_encode($jeu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+@endif

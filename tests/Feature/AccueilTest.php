@@ -10,11 +10,24 @@ class AccueilTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_un_invite_voit_la_presentation_et_doit_se_connecter_pour_jouer(): void
+    public function test_un_invite_arrive_sur_l_inscription_et_doit_se_connecter_pour_jouer(): void
     {
-        $this->get('/')->assertOk()->assertSee('Bataille navale en ligne')->assertDontSee('noindex');
+        $this->get('/')->assertOk()->assertSee('Créer un compte')->assertDontSee('noindex')
+            ->assertSee('<h1 class="sr-only">Bataille Navale en ligne', false);
         $this->get('/accueil')->assertRedirect('/login');
         $this->get('/login')->assertSee('noindex');
+    }
+
+    public function test_un_invite_lit_les_regles_sans_compte(): void
+    {
+        $this->get('/regles')->assertOk()->assertSee('Se connecter')->assertSee('Coule les 5 navires')
+            ->assertDontSee('noindex')->assertDontSee('Voir les armes à la boutique');
+    }
+
+    public function test_une_inscription_ratee_a_la_racine_y_revient_avec_ses_erreurs(): void
+    {
+        $this->from('/')->followingRedirects()->post('/register', ['pseudo' => 'ab', 'email' => 'x'])
+            ->assertSee('Créer un compte')->assertSee('value="ab"', false);
     }
 
     public function test_un_joueur_connecte_va_droit_a_son_accueil(): void
@@ -27,7 +40,8 @@ class AccueilTest extends TestCase
         config(['app.url' => 'https://exemple.fr']);
 
         $this->get('/robots.txt')->assertOk()->assertSee('Sitemap: https://exemple.fr/sitemap.xml');
-        $this->get('/sitemap.xml')->assertOk()->assertSee('<loc>https://exemple.fr/</loc>', false);
+        $this->get('/sitemap.xml')->assertOk()->assertSee('<loc>https://exemple.fr/</loc>', false)
+            ->assertSee('<loc>https://exemple.fr/regles</loc>', false);
         $this->get('/')->assertSee('<link rel="canonical" href="https://exemple.fr/">', false);
     }
 

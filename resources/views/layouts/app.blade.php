@@ -5,7 +5,11 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ isset($titre) ? $titre.' · ' : '' }}{{ config('app.name', 'Bataille Navale') }}</title>
+        @isset($seo)
+            {{ $seo }}
+        @else
+            <title>{{ isset($titre) ? $titre.' · ' : '' }}{{ config('app.name', 'Bataille Navale') }}</title>
+        @endisset
         <x-icones-site />
 
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -16,7 +20,7 @@
         @stack('scripts')
     </head>
     <body class="font-sans antialiased text-encre">
-        <div class="min-h-screen">
+        <div class="min-h-dvh max-lg:h-dvh max-lg:flex max-lg:flex-col">
             {{-- sansMenu : l'accueil a ses propres liens --}}
             @unless (isset($sansMenu))
                 @include('layouts.navigation', ['surMer' => isset($surMer), 'surScene' => isset($surScene)])
@@ -30,7 +34,7 @@
                 </header>
             @endisset
 
-            <main>
+            <main class="max-lg:flex-1 max-lg:min-h-0">
                 {{ $slot }}
             </main>
         </div>

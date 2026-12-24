@@ -15,6 +15,7 @@ import { NB_CAISSES, casesDuNavire, debutDuNavire, pivoter, placementValide } fr
 import { chargement } from './chargement';
 import { chronoPlacement } from './chronoPlacement';
 import { iconeNavire } from './modeles';
+import { GRAND_ECRAN, placeLibre } from './placeLibre';
 import { sons } from './anime/Sons';
 
 const auHasard = (max) => Math.floor(Math.random() * max);
@@ -71,12 +72,14 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
         },
         get consigne() {
             if (this.etape === 'caisses') {
+                if (this.tactile) return this.caissesPretes ? 'Touche une caisse pour la reprendre.' : 'Touche une case de la grille rose.';
                 return this.caissesPretes ? 'Clique une caisse pour la reprendre.' : 'Clique une case de la grille rose pour y cacher une caisse.';
             }
-            if (this.glisse?.bouge) return this.placeOk ? 'Relâche pour poser. R pour tourner.' : 'Pas de place ici.';
+            if (this.glisse?.bouge) return !this.placeOk ? 'Pas de place ici.' : this.tactile ? 'Relâche pour poser.' : 'Relâche pour poser. R pour tourner.';
+            if (this.tactile) return this.poses.length ? 'Touche un navire posé pour le tourner.' : 'Glisse un navire sur ta grille.';
             if (this.survole) return 'Clique pour le tourner, glisse pour le déplacer.';
             if (this.flottePrete) return 'Clique un navire pour le tourner, glisse-le pour le déplacer.';
-            return this.tactile ? 'Choisis un navire, puis touche une case.' : 'Glisse un navire sur ta grille, ou clique une case.';
+            return 'Glisse un navire sur ta grille, ou clique une case.';
         },
         /** Le gros bouton annonce toujours la prochaine action. */
         get texteBouton() {
@@ -111,9 +114,9 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
                     plongee: true,
                     ambiance: module3D.ambianceDe(numero),
                     // Place prise par les panneaux, en pixels
-                    marges: () => (window.innerWidth >= 1280
+                    marges: () => (window.innerWidth >= GRAND_ECRAN
                         ? { haut: 112, bas: 76, gauche: 300, droite: panneauDroit ? 300 : 20 }
-                        : { haut: 110, bas: 150, gauche: 12, droite: 12 }),
+                        : placeLibre(this.$refs)),
                 });
                 scene.precharger(flotte);
                 scene.onSurvol = (c) => this.survoler(c);
@@ -282,7 +285,7 @@ export function placement({ taille = 10, flotte, url, allies = { navires: [], ca
             } else if (this.caisseAlliee(c)) {
                 this.erreur = 'Un coéquipier a déjà caché une caisse ici.';
             } else if (this.caissesPretes) {
-                this.erreur = `Tes ${NB_CAISSES} caisses sont déjà cachées. Clique une caisse pour la reprendre.`;
+                this.erreur = `Tes ${NB_CAISSES} caisses sont déjà cachées. ${this.tactile ? 'Touche' : 'Clique'} une caisse pour la reprendre.`;
             } else {
                 this.caisses.push({ x: c.x, y: c.y });
                 scene.animerImpact('ennemie', c.x, c.y, 'pose');

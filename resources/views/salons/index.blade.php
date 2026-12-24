@@ -4,7 +4,8 @@
 
     <x-fond-mer :mot="['EN LIGNE']" vue="page" />
 
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sous-titre-en-mer space-y-6">
+    <div class="max-w-6xl mx-auto coque px-3 sm:px-6 lg:px-8 lg:pb-10 sous-titre-en-mer space-y-6"
+         x-data="{ volet: '{{ old('code') ? 'code' : 'creer' }}' }">
         <h1 class="sr-only">Jouer en ligne</h1>
 
         @if ($monSalon)
@@ -22,9 +23,16 @@
             <div class="panneau border p-4 border-braise text-braise text-sm">{{ $errors->first() }}</div>
         @endif
 
-        <div class="grid md:grid-cols-2 gap-6">
+        <div class="volets" role="group" aria-label="Jouer en ligne">
+            @foreach (['creer' => 'Créer', 'code' => 'Avec un code', 'ouverts' => 'Ouverts ('.$salonsOuverts->count().')'] as $cle => $nom)
+                <button type="button" class="onglet" @click="volet = '{{ $cle }}'" :class="volet === '{{ $cle }}' && 'onglet-actif'" :aria-pressed="volet === '{{ $cle }}'">{{ $nom }}</button>
+            @endforeach
+        </div>
+
+        <div class="coque-defile space-y-6">
+        <div class="grid lg:grid-cols-2 gap-6" :class="volet === 'ouverts' && 'max-lg:hidden'">
             {{-- Créer un salon --}}
-            <form method="POST" action="{{ route('salons.creer') }}" class="panneau p-6 space-y-4">
+            <form method="POST" action="{{ route('salons.creer') }}" class="panneau p-5 lg:p-6 space-y-4" :class="volet !== 'creer' && 'max-lg:hidden'">
                 @csrf
                 <h2 class="titre-section">Créer un salon</h2>
                 <label class="block text-sm text-encre/80">
@@ -46,7 +54,7 @@
             </form>
 
             {{-- Rejoindre avec un code --}}
-            <form method="POST" action="{{ route('salons.rejoindre.code') }}" class="panneau p-6 space-y-4">
+            <form method="POST" action="{{ route('salons.rejoindre.code') }}" class="panneau p-5 lg:p-6 space-y-4 max-lg:hidden" :class="volet === 'code' && 'max-lg:!block'">
                 @csrf
                 <h2 class="titre-section">Rejoindre avec un code</h2>
                 <x-text-input name="code" placeholder="EX : K7QF2M" maxlength="8" required
@@ -57,7 +65,7 @@
         </div>
 
         {{-- Liste des salons ouverts --}}
-        <section class="panneau p-6">
+        <section class="panneau p-5 lg:p-6 !mt-0 lg:!mt-6 max-lg:hidden" :class="volet === 'ouverts' && 'max-lg:!block'">
             <h2 class="titre-section mb-4">Salons publics ouverts ({{ $salonsOuverts->count() }})</h2>
             @forelse ($salonsOuverts as $salon)
                 <div class="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-encre/20 last:border-0">
@@ -77,5 +85,6 @@
                 <p class="text-sm text-encre/80">Aucun salon ouvert pour l'instant. Crée le tien !</p>
             @endforelse
         </section>
+        </div>
     </div>
 </x-app-layout>
