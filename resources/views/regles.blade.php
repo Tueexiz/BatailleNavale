@@ -19,7 +19,7 @@
         <x-vitrine-texte cle="essentiel">
             <p class="vitrine-phrase">Coule les 5 navires ennemis avant de perdre les tiens.</p>
             <ol class="space-y-2">
-                <li><strong>Place tes 5 navires.</strong> Glisse-les sur ta grille, clique dessus pour les tourner.</li>
+                <li><strong>Place tes 5 navires.</strong> Glisse-les sur ta grille, appuie dessus pour les tourner.</li>
                 <li><strong>Tire chez l'ennemi.</strong> Une case par tour. Une explosion : touché. Une gerbe d'eau : raté.</li>
                 <li><strong>Coule toute sa flotte.</strong> Le premier qui y arrive gagne.</li>
             </ol>

@@ -1,6 +1,13 @@
 {{-- Panneaux de la bataille : ma flotte à gauche, l'ennemi et ma progression à droite, journal à la demande --}}
 <div class="contents">
-    <div class="panneaux">
+    <div class="fixed inset-0 z-20 bg-encre/50 xl:hidden" x-show="panneau === 'flottes'" x-cloak x-transition.opacity @click="fermerPanneau()"></div>
+    <div class="panneaux" :class="panneau !== 'flottes' && 'panneaux-fermes'">
+        <div class="xl:hidden order-first col-span-2 sticky top-0 bg-blanc flex items-center justify-between ps-3.5 pt-3">
+            <h2 class="titre-section">Les flottes</h2>
+            <button type="button" class="outil !w-11 !h-11" x-ref="fermerFlottes" @click="fermerPanneau()" aria-label="Fermer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
         <aside class="flanc xl:left-3 interface">
             <section class="hud order-2">
                 <h2 class="hud-titre">Ta flotte</h2>
@@ -79,7 +86,7 @@
                 </template>
             </section>
 
-            <section class="hud order-1 xl:order-3 col-span-2">
+            <section class="hud max-xl:hidden xl:order-3">
                 <h2 class="hud-titre">Derniers tirs</h2>
                 <p class="mt-1 text-sm text-encre/80" x-show="!derniersCoups.length">Aucun tir pour l'instant.</p>
                 <ul class="mt-1 -mx-2">
@@ -95,7 +102,7 @@
     <aside class="tiroir" :class="panneau !== 'journal' && 'tiroir-ferme'" aria-label="Journal de la partie">
         <div class="flex items-center justify-between gap-3 px-5 pt-4">
             <h2 class="titre-section">Journal</h2>
-            <button type="button" class="outil -me-2" x-ref="fermerJournal" @click="fermerPanneau()" aria-label="Fermer le journal">
+            <button type="button" class="outil max-xl:!w-11 max-xl:!h-11 -me-2" x-ref="fermerJournal" @click="fermerPanneau()" aria-label="Fermer le journal">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
         </div>

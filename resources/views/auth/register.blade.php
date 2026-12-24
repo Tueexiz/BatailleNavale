@@ -8,15 +8,17 @@
         </x-slot>
     @endif
 
-    <h1 class="font-titre text-2xl mb-6">Créer un compte</h1>
+    <h1 class="font-titre text-xl lg:text-2xl mb-3 lg:mb-6">Créer un compte</h1>
 
-    <form method="POST" action="{{ route('register') }}" class="space-y-5">
+    <form method="POST" action="{{ route('register') }}" class="space-y-3 lg:space-y-5">
         @csrf
 
         <div>
-            <x-input-label for="pseudo" value="Pseudo" />
+            <div class="flex items-baseline justify-between gap-3">
+                <x-input-label for="pseudo" value="Pseudo" />
+                <p class="text-xs text-encre/80">3 à 30 lettres, chiffres, - ou _</p>
+            </div>
             <x-text-input id="pseudo" class="block mt-1 w-full" type="text" name="pseudo" :value="old('pseudo')" required :autofocus="! $racine" autocomplete="nickname" />
-            <p class="mt-1 text-xs text-encre/80">3 à 30 caractères : lettres, chiffres, - et _</p>
             <x-input-error :messages="$errors->get('pseudo')" class="mt-2" />
         </div>
 

@@ -3,8 +3,8 @@
     <div class="voile-bas"></div>
 </x-fond-mer>
 
-<header class="min-h-[calc(82dvh-3.5rem)] flex flex-col justify-end text-blanc">
+<header class="h-[calc(44dvh-3.5rem)] couche:h-auto lg:h-auto lg:min-h-[calc(82dvh-3.5rem)] flex flex-col justify-end text-blanc">
     <h1 class="sr-only">{{ $titre }}</h1>
-    <p class="entree font-titre text-3xl sm:text-5xl text-balance" style="--i: 2">{{ $raison }}</p>
-    <div class="entree text-lg" style="--i: 3">@include('jeu.partials.adversaires')</div>
+    <p class="entree font-titre text-2xl sm:text-5xl text-balance" style="--i: 2">{{ $raison }}</p>
+    <div class="entree text-base lg:text-lg [&>p]:max-lg:mt-0.5" style="--i: 3">@include('jeu.partials.adversaires')</div>
 </header>

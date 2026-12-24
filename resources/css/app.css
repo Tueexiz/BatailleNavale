@@ -14,6 +14,21 @@
     body {
         @apply caret-vif;
     }
+    /* Téléphone et tablette : un écran fixe, comme une appli. La page ne défile jamais ;
+       ce qui est long défile dans son propre bloc (.coque-defile). */
+    @media (max-width: 1023.98px) {
+        html,
+        body {
+            overflow: hidden;
+            overscroll-behavior: none;
+            touch-action: manipulation; /* pas de zoom au double appui */
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* En dessous de 16px, Safari zoome sur le champ et ne revient pas */
+        body :is(input, select, textarea) {
+            font-size: max(1rem, 16px);
+        }
+    }
     :focus-visible {
         outline: 2px solid currentColor;
         outline-offset: 4px;
@@ -49,12 +64,47 @@
         letter-spacing: -0.035em;
         overflow-wrap: anywhere;
     }
-    /* Écran de bataille : une colonne de panneaux de chaque côté de la mer */
+    /* Page à panneaux sur téléphone : le titre dans la mer, puis les blocs, sans dépasser de l'écran */
+    .coque {
+        @apply max-lg:h-full max-lg:flex max-lg:flex-col max-lg:gap-3 max-lg:pb-3;
+    }
+    .coque > * {
+        @apply max-lg:!my-0 max-lg:shrink-0;
+    }
+    .coque > .coque-defile {
+        @apply max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:pb-5;
+        scrollbar-width: none;
+    }
+    @media (max-width: 1023.98px) {
+        .coque-defile {
+            mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+        }
+    }
+    /* Onglets qui remplacent les longues pages sur téléphone */
+    /* Téléphone couché : trop peu de hauteur pour un bloc fixe, tout le panneau défile d'un seul tenant */
+    @media (max-width: 1023.98px) and (max-height: 500px) {
+        .coque {
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .coque > .coque-defile {
+            flex: none;
+            overflow: visible;
+            mask-image: none;
+        }
+    }
+    .volets {
+        @apply panneau p-1.5 flex gap-1 lg:hidden;
+    }
+    .volets .onglet {
+        @apply flex-1 !px-2 whitespace-nowrap;
+    }
+    /* Écran de placement : une colonne de panneaux de chaque côté de la mer */
     .colonne {
-        @apply p-3 space-y-3 xl:absolute xl:top-14 xl:bottom-3 xl:w-[270px] xl:p-0 xl:flex xl:flex-col xl:gap-3 xl:space-y-0 xl:overflow-y-auto;
+        @apply max-xl:hidden absolute top-14 bottom-3 w-[270px] flex flex-col gap-3 overflow-y-auto;
     }
     .onglet {
-        @apply px-4 py-1.5 rounded-full text-sm text-encre/80 hover:text-encre transition-colors;
+        @apply px-4 py-1.5 max-xl:min-h-10 rounded-full text-sm text-encre/80 hover:text-encre transition-colors;
     }
     .onglet-actif {
         @apply bg-encre text-blanc font-semibold hover:text-blanc;
@@ -125,6 +175,11 @@
     .lien {
         @apply relative font-medium;
     }
+    /* Au doigt : zone d'appui plus grande que le mot */
+    .lien::before {
+        content: '';
+        @apply absolute -inset-x-1.5 -inset-y-2.5;
+    }
     .lien::after {
         content: '';
         @apply absolute inset-x-0 -bottom-1 h-[1.5px] bg-current;
@@ -169,7 +224,7 @@
 
     /* ---------------- Accueil ---------------- */
     .accueil {
-        @apply relative h-dvh min-h-[540px] overflow-hidden;
+        @apply relative h-dvh lg:min-h-[540px] overflow-hidden;
     }
     .accueil > :not([x-ref='scene'], .voile-bas) {
         transition: opacity 0.4s;
@@ -224,14 +279,14 @@
 @layer components {
     /* ---------------- Boutique et règles : menu à gauche, texte à droite, sur la mer ---------------- */
     .vitrine {
-        @apply relative h-dvh min-h-[560px] overflow-hidden text-blanc;
+        @apply relative h-dvh lg:min-h-[560px] overflow-hidden text-blanc;
     }
     .vitrine .voile-bas {
         @apply top-[34%] lg:top-[38%];
         background: linear-gradient(to top, rgb(8 52 70 / 0.92), rgb(8 52 70 / 0.72) 60%, transparent);
     }
     .vitrine-bas {
-        @apply absolute inset-x-0 bottom-0 flex flex-col gap-4 px-5 pb-6 h-[58%] lg:h-auto lg:flex-row lg:items-end lg:justify-between lg:gap-12 lg:px-11 lg:pb-9;
+        @apply absolute inset-x-0 bottom-0 flex flex-col gap-4 px-5 pb-3 h-[62%] couche:h-[72%] lg:pb-6 lg:h-auto lg:flex-row lg:items-end lg:justify-between lg:gap-12 lg:px-11 lg:pb-9;
     }
     .vitrine-menu {
         @apply flex gap-5 overflow-x-auto shrink-0 -mx-5 px-5 py-1 font-semibold whitespace-nowrap lg:items-end lg:gap-12 lg:m-0 lg:p-0 lg:overflow-visible;
@@ -269,6 +324,13 @@
         @apply flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4  lg:text-[17px] lg:flex-none lg:pb-1 lg:w-[min(44vw,600px)] lg:max-h-[62dvh];
         scrollbar-color: rgb(243 239 230 / 0.5) transparent;
     }
+    @media (max-width: 1023.98px) {
+        .vitrine-textes {
+            @apply pb-7;
+            scrollbar-width: none;
+            mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+        }
+    }
     .vitrine-phrase {
         @apply font-semibold text-balance;
         font-size: clamp(1.35rem, 2vw, 2rem);
@@ -302,6 +364,16 @@
     /* Pages à panneaux (profil, salons, compte) : le titre est en 3D dans la mer, les panneaux glissent dessous */
     .sous-titre-en-mer {
         padding-top: clamp(13rem, 46vh, 30rem);
+    }
+    @media (max-width: 1023.98px) {
+        .sous-titre-en-mer {
+            padding-top: calc(27dvh - 3.5rem);
+        }
+    }
+    @media (max-width: 1023.98px) and (max-height: 500px) {
+        .sous-titre-en-mer {
+            padding-top: 0;
+        }
     }
 }
 
@@ -382,9 +454,20 @@
     .signe[data-signe='revele_vide'] {
         @apply rounded-full border-2 border-encre;
     }
-    /* Grand écran : une colonne de chaque côté. Téléphone : les deux flottes côte à côte, sous la mer */
+    /* Grand écran : une colonne de chaque côté. Téléphone : une feuille qui monte du bas, à la demande */
     .panneaux {
-        @apply grid grid-cols-2 gap-2 p-2 xl:contents;
+        @apply xl:contents;
+    }
+    @media (max-width: 1279.98px) {
+        .panneaux {
+            @apply fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-x-2 gap-y-1 mx-auto max-w-xl max-h-[82dvh] overflow-y-auto overscroll-contain px-2 pb-4 bg-blanc text-encre rounded-t-3xl;
+            box-shadow: 0 -12px 40px rgb(8 52 70 / 0.28);
+            transition: translate 0.45s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.45s;
+        }
+        .panneaux-fermes {
+            translate: 0 105%;
+            visibility: hidden;
+        }
     }
     .flanc {
         @apply contents xl:absolute xl:top-14 xl:bottom-3 xl:w-[244px] xl:flex xl:flex-col xl:gap-2 xl:overflow-y-auto;
@@ -476,6 +559,7 @@
     }
     .ouverture *,
     .tiroir,
+    .panneaux,
     .lien::after,
     .jouer,
     .modes :is(a, button),

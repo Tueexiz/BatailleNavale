@@ -20,7 +20,7 @@
         @stack('scripts')
     </head>
     <body class="font-sans antialiased text-encre">
-        <div class="min-h-screen">
+        <div class="min-h-dvh max-lg:h-dvh max-lg:flex max-lg:flex-col">
             {{-- sansMenu : l'accueil a ses propres liens --}}
             @unless (isset($sansMenu))
                 @include('layouts.navigation', ['surMer' => isset($surMer), 'surScene' => isset($surScene)])
@@ -34,7 +34,7 @@
                 </header>
             @endisset
 
-            <main>
+            <main class="max-lg:flex-1 max-lg:min-h-0">
                 {{ $slot }}
             </main>
         </div>

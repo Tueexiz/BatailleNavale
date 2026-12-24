@@ -1,10 +1,10 @@
 {{-- Maquette 01 : Connexion --}}
 <x-guest-layout>
-    <h1 class="font-titre text-2xl mb-6">Connexion</h1>
+    <h1 class="font-titre text-xl lg:text-2xl mb-3 lg:mb-6">Connexion</h1>
 
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
-    <form method="POST" action="{{ route('login') }}" class="space-y-5">
+    <form method="POST" action="{{ route('login') }}" class="space-y-4 lg:space-y-5">
         @csrf
 
         <div>

@@ -19,25 +19,24 @@
                 'expulser' => url('/salons/'.$salon->id.'/expulser'),
                 'index' => route('salons.index'),
             ],
-        ]))" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sous-titre-en-mer space-y-5">
+        ]))" class="coque max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 lg:pb-10 sous-titre-en-mer space-y-5">
 
         {{-- En-tête : mode, code à partager --}}
-        <section class="panneau p-6 flex flex-wrap items-center justify-between gap-4">
+        <section class="panneau px-4 py-2.5 lg:p-6 flex lg:flex-wrap items-center justify-between gap-3 lg:gap-4">
             <div>
-                <h1 class="font-titre text-4xl"><span x-text="etat.mode"></span>
-                    <span class="text-base text-encre/80" x-text="etat.tailleEquipe === 1 ? 'duel' : 'équipes'"></span>
+                <h1 class="font-titre text-2xl lg:text-4xl whitespace-nowrap"><span x-text="etat.mode"></span>
+                    <span class="max-sm:hidden text-base text-encre/80" x-text="etat.tailleEquipe === 1 ? 'duel' : 'équipes'"></span>
                     <span x-show="etat.estPrive" class="ms-2 align-middle text-sm px-2 py-0.5 rounded bg-bleu text-encre font-sans" title="Absent de la liste publique">privé</span>
                 </h1>
             </div>
             <div class="text-center">
-                <div class="text-sm text-encre/80">Code du salon</div>
+                <div class="text-xs lg:text-sm text-encre/80" x-text="copie ? 'Copié !' : 'Code du salon'">Code du salon</div>
                 <button type="button" @click="copierCode()" title="Copier le code"
-                        class="font-titre text-3xl tracking-[0.3em] text-encre " x-text="etat.code"></button>
-                <div class="text-xs h-4 text-encre" x-text="copie ? 'Copié !' : ''"></div>
+                        class="font-titre text-xl lg:text-3xl tracking-[0.2em] lg:tracking-[0.3em] text-encre" x-text="etat.code"></button>
             </div>
             <form method="POST" action="{{ route('salons.quitter', $salon) }}">
                 @csrf
-                <x-secondary-button type="submit" class="hover:!border-braise hover:!text-braise">Quitter le salon</x-secondary-button>
+                <x-secondary-button type="submit" class="max-lg:!px-4 hover:!border-braise hover:!text-braise">Quitter<span class="max-lg:sr-only">&nbsp;le salon</span></x-secondary-button>
             </form>
         </section>
 
@@ -48,10 +47,15 @@
             </a>
         </template>
 
+        <div class="volets" role="group" aria-label="Salon">
+            <button type="button" class="onglet" @click="volet = 'equipes'" :class="volet === 'equipes' && 'onglet-actif'" :aria-pressed="volet === 'equipes'">Équipes</button>
+            <button type="button" class="onglet" @click="volet = 'inviter'" :class="volet === 'inviter' && 'onglet-actif'" :aria-pressed="volet === 'inviter'">Inviter</button>
+        </div>
+
         {{-- Les deux équipes --}}
-        <div class="grid md:grid-cols-2 gap-6">
+        <div class="coque-defile grid md:grid-cols-2 content-start gap-2 lg:gap-6" :class="volet !== 'equipes' && 'max-lg:!hidden'">
             <template x-for="equipe in [1, 2]" :key="equipe">
-                <section class="panneau p-5 border" :class="equipe === 1 ? 'border-encre/60' : 'border-braise'">
+                <section class="panneau p-3 lg:p-5 border" :class="equipe === 1 ? 'border-encre/60' : 'border-braise'">
                     <div class="flex items-baseline justify-between mb-3">
                         <h2 class="titre-section" :class="equipe === 2 && '!text-braise'" x-text="'Équipe ' + equipe"></h2>
                         <span class="text-sm text-encre/80" x-text="membresDe(equipe).length + ' / ' + etat.tailleEquipe"></span>
@@ -86,7 +90,7 @@
         </div>
 
         {{-- Mes actions --}}
-        <section class="panneau p-5 flex flex-wrap items-center gap-3">
+        <section :class="volet === 'inviter' && 'max-lg:hidden'" class="panneau p-3 lg:p-5 flex flex-wrap items-center gap-2 lg:gap-3 max-lg:order-last max-lg:[&>button]:flex-1 max-lg:[&>button]:min-h-11 max-lg:[&>button]:!px-2 max-lg:[&>button]:text-sm">
             <x-secondary-button @click="changerEquipe()" x-bind:disabled="occupe">Changer d'équipe</x-secondary-button>
             <button type="button" @click="basculerPret()" :disabled="occupe"
                     class="px-5 py-2.5 rounded-full font-titre text-sm border transition"
@@ -95,7 +99,7 @@
 
             {{-- Réservé à l'hôte --}}
             <template x-if="estHote">
-                <div class="flex flex-wrap items-center gap-3 ms-auto">
+                <div class="flex flex-wrap items-center gap-2 lg:gap-3 max-lg:w-full max-lg:[&>button]:w-full ms-auto">
                     <button type="button" x-show="etat.tailleEquipe > 1" @click="lancer(true)" :disabled="occupe || etat.raisonBlocageAvecIa"
                             :title="etat.raisonBlocageAvecIa || 'Les places libres seront prises par des IA'"
                             class="px-5 py-2.5 rounded-full border border-encre text-encre font-titre text-sm disabled:opacity-40">
@@ -111,7 +115,7 @@
         </section>
 
         {{-- Inviter : un ami en ligne d'un clic, ou n'importe quel joueur par son pseudo --}}
-        <section class="panneau p-5 space-y-4">
+        <section class="panneau p-4 lg:p-5 space-y-4 max-lg:hidden" :class="volet === 'inviter' && 'coque-defile max-lg:!block'">
             <h2 class="titre-section">Inviter un joueur</h2>
             <div class="grid md:grid-cols-2 gap-5">
                 <div>

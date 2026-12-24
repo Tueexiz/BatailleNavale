@@ -22,6 +22,7 @@ async function installer(conteneur, options) {
 }
 
 const grandEcran = () => window.innerWidth >= 1024;
+const couche = () => window.innerWidth > window.innerHeight; // téléphone tenu couché
 
 export function fondMer({ coulee = false, vue = 'accueil', mot = [], aDroite = false } = {}) {
     return {
@@ -32,8 +33,9 @@ export function fondMer({ coulee = false, vue = 'accueil', mot = [], aDroite = f
                 mot,
                 hauteurMot: vue === 'page' ? 4 : 6,
                 decalage: () => {
-                    if (aDroite) return grandEcran() ? { x: 0.17, y: 0 } : { x: 0, y: -0.3 };
-                    return { x: 0, y: grandEcran() ? 0 : -0.12 };
+                    if (grandEcran()) return { x: aDroite ? 0.17 : 0, y: 0 };
+                    if (couche()) return { x: aDroite ? 0.25 : 0, y: 0 };
+                    return { x: 0, y: { connexion: -0.33, page: -0.27, fin: -0.29 }[vue] ?? -0.12 }; // téléphone : le mot en haut, au-dessus des panneaux
                 },
             });
         },
@@ -58,7 +60,7 @@ export function vitrine({ chapitres }) {
 
         async init() {
             const { mot, vue } = chapitres[this.chapitre];
-            flotte = await installer(this.$refs.scene, { mot, vue, hauteurMot: 4, decalage: () => ({ x: 0, y: grandEcran() ? -0.17 : -0.2 }) });
+            flotte = await installer(this.$refs.scene, { mot, vue, hauteurMot: 4, decalage: () => ({ x: 0, y: grandEcran() ? -0.17 : -0.24 }) });
             this.montrer(); // un autre chapitre a pu être choisi pendant le chargement
             window.addEventListener('hashchange', () => this.choisir(depuisAdresse()));
         },

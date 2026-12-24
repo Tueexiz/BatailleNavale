@@ -359,7 +359,8 @@ export class Scene3D {
         });
         const cible = new THREE.Box3().setFromPoints(coins).getCenter(new THREE.Vector3());
         // Ma flotte : vue de biais, plus spectaculaire. Grille ennemie : vue plus haute, pour viser.
-        const direction = { alliee: this.plongee ? [-0.12, 1, 0.66] : [-0.3, 0.72, 0.8], ennemie: [0, 1, 0.62], ensemble: [0, 1, 0.8] }[vue];
+        // Écran en hauteur (téléphone) : presque du dessus, les cases sont plus grandes sous le doigt.
+        const direction = largeur < hauteur ? [0, 1, 0.34] : { alliee: this.plongee ? [-0.12, 1, 0.66] : [-0.3, 0.72, 0.8], ennemie: [0, 1, 0.62], ensemble: [0, 1, 0.8] }[vue];
         const recul = new THREE.Vector3(...direction).normalize();
 
         const essai = this.camera.clone();

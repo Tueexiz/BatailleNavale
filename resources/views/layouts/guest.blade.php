@@ -24,9 +24,9 @@
 
         <a href="{{ route('regles') }}" class="lien entree absolute top-5 right-5 lg:top-9 lg:right-11 z-10">Règles</a>
 
-        <div class="min-h-dvh flex flex-col justify-end lg:justify-center px-4 sm:px-6 lg:px-11 pt-[34dvh] lg:pt-10 pb-6 lg:pb-10">
+        <div class="h-dvh lg:h-auto lg:min-h-dvh flex flex-col justify-end couche:justify-center lg:justify-center px-3 sm:px-6 lg:px-11 pt-[25dvh] couche:pt-3 lg:pt-10 pb-3 lg:pb-10">
             <p class="sr-only">Bataille Navale</p>
-            <div class="entree panneau w-full sm:max-w-md px-6 sm:px-9 py-8">
+            <div class="entree panneau w-full sm:max-w-md px-5 sm:px-9 py-5 lg:py-8 min-h-0 max-lg:overflow-y-auto overscroll-contain [scrollbar-width:none]">
                 {{ $slot }}
             </div>
         </div>

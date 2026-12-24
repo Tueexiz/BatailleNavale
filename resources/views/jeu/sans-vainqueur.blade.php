@@ -2,7 +2,7 @@
 <x-app-layout>
     <x-slot name="titre">Partie abandonnée</x-slot>
 
-    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-10 space-y-6 max-lg:h-full max-lg:overflow-y-auto">
         <header class="text-center">
             <h1 class="entree titre-page !text-[clamp(2.4rem,6vw,4.5rem)]">Partie abandonnée</h1>
             @include('jeu.partials.adversaires')

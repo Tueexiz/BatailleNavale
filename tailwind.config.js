@@ -1,5 +1,6 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
+import plugin from 'tailwindcss/plugin';
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -28,5 +29,9 @@ export default {
         },
     },
 
-    plugins: [forms],
+    plugins: [
+        forms,
+        // couche: → téléphone tenu couché (peu de hauteur)
+        plugin(({ addVariant }) => addVariant('couche', '@media (max-width: 1023.98px) and (max-height: 500px) and (orientation: landscape)')),
+    ],
 };

@@ -17,37 +17,59 @@
         'urlPartie' => route('parties.show', $partie),
         // Chrono de placement (null contre l'IA)
         'chrono' => $chrono,
-    ]))" class="xl:relative xl:h-dvh xl:min-h-[640px] xl:overflow-hidden">
+    ]))" class="relative h-dvh xl:min-h-[640px] overflow-hidden">
 
-        {{-- Scène 3D : toute la page sur grand écran, les panneaux flottent par-dessus --}}
-        <div class="scene-mer relative h-[68dvh] min-h-[460px] xl:absolute xl:inset-0 xl:h-auto overflow-hidden">
+        {{-- Scène 3D : toute la page, l'interface flotte par-dessus --}}
+        <div class="scene-mer absolute inset-0 overflow-hidden">
             <div x-ref="scene" class="absolute inset-0"
                  :class="glisse?.bouge ? 'cursor-grabbing' : (survole ? 'cursor-grab' : 'cursor-pointer')"></div>
 
             {{-- Que faire maintenant ? --}}
-            <div class="interface absolute top-3 inset-x-3 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex justify-center pointer-events-none text-center">
-                <div class="hud !px-7 min-w-[19rem] max-w-xl" role="status">
-                    <p class="font-titre text-2xl sm:text-3xl leading-tight text-encre" x-text="titre"></p>
+            <div class="interface absolute top-12 xl:top-3 inset-x-2 xl:inset-x-3 couche:right-auto couche:w-52 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex justify-center pointer-events-none text-center">
+                <div class="hud max-xl:!px-4 max-xl:!py-2 !px-7 max-xl:w-full max-xl:max-w-md xl:min-w-[19rem] max-w-xl" role="status" x-ref="haut">
+                    <p class="font-titre text-xl xl:text-3xl leading-tight text-encre" x-text="titre"></p>
                     <p class="text-sm mt-0.5" :class="erreur || (glisse?.bouge && !placeOk) ? 'text-braise' : 'text-encre/80'" x-text="erreur ?? consigne"></p>
+                    @if ($enLigne)
+                        {{-- Téléphone : le chrono et l'équipe tiennent sur une ligne --}}
+                        <p class="xl:hidden mt-0.5 text-sm font-semibold" x-show="chrono" :class="secondesPlacement() <= 10 && 'text-braise'">
+                            <span x-text="texteChronoPlacement()"></span>
+                            <span class="font-normal" x-show="allies.joueurs.length" x-text="`, ${allies.joueurs.filter((j) => j.valide).length} / ${allies.joueurs.length} alliés prêts`"></span>
+                        </p>
+                    @endif
                 </div>
             </div>
 
             <p x-show="!pret && voile === 'absent'" x-cloak class="absolute inset-0 grid place-items-center">Mise à l'eau…</p>
 
             {{-- Les deux étapes, les outils, et le bouton qui annonce la suite --}}
-            <div class="interface absolute bottom-3 inset-x-3 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex flex-wrap items-center justify-center gap-2">
-                <div class="hud !p-1 flex" role="group" aria-label="Étapes du placement">
+            <div class="interface absolute bottom-3 inset-x-2 xl:inset-x-3 couche:left-auto couche:w-72 xl:left-[300px] {{ $enLigne ? 'xl:right-[300px]' : '' }} flex max-xl:flex-col max-xl:mx-auto max-xl:max-w-md xl:flex-wrap items-center justify-center gap-2" x-ref="bas">
+                {{-- Téléphone : les navires à glisser, juste au-dessus du pouce. Un carré par case --}}
+                <div class="hud xl:hidden order-2 w-full !p-1.5 flex gap-1" role="group" aria-label="Ta flotte">
+                    <template x-for="navire in navires" :key="navire.id">
+                        <button type="button" class="basis-0 min-w-0 rounded-xl border px-1.5 pt-1 pb-1.5 select-none touch-none transition-colors"
+                                :style="`flex-grow: ${navire.taille + 1}`"
+                                :class="enMain()?.id === navire.id ? 'border-encre bg-bleu' : (navire.pose ? 'border-transparent' : 'border-encre/20')"
+                                :aria-label="navire.nom + ', ' + navire.taille + ' cases' + (navire.pose ? ', posé' : '')"
+                                @pointerdown="attraperDansLaListe(navire, $event)" @contextmenu.prevent>
+                            <img :src="iconeNavire(navire)" alt="" draggable="false" class="w-full h-7 object-contain pointer-events-none" :class="navire.pose && 'opacity-40'">
+                            <span class="mt-1 flex justify-center gap-0.5" aria-hidden="true">
+                                <template x-for="n in navire.taille" :key="n"><span class="w-1.5 h-1.5 rounded-[2px]" :class="navire.pose ? 'bg-encre' : 'bg-encre/25'"></span></template>
+                            </span>
+                        </button>
+                    </template>
+                </div>
+                <div class="hud !p-1 flex max-xl:order-1 max-xl:w-full max-xl:[&>*]:flex-1" role="group" aria-label="Étapes du placement">
                     <button type="button" class="onglet" :class="etape === 'navires' && 'onglet-actif'" :aria-pressed="etape === 'navires'" @click="allerA('navires')"
                             x-text="`1. Flotte ${poses.length}/${navires.length}`"></button>
                     <button type="button" class="onglet" :class="etape === 'caisses' && 'onglet-actif'" :aria-pressed="etape === 'caisses'" @click="allerA('caisses')"
                             x-text="`2. Caisses ${caisses.length}/3`"></button>
                 </div>
-                <div class="hud !p-1 flex">
-                    <button type="button" class="onglet" x-show="etape === 'navires'" @click="tourner()" title="Touche R ou clic droit">Tourner (R)</button>
+                <div class="hud !p-1 flex max-xl:order-3 max-xl:w-full max-xl:[&>*]:flex-1 max-xl:[&>*]:!px-2">
+                    <button type="button" class="onglet" x-show="etape === 'navires'" @click="tourner()" title="Touche R ou clic droit">Tourner<span class="max-xl:hidden"> (R)</span></button>
                     <button type="button" class="onglet" @click="aleatoire()">Au hasard</button>
                     <button type="button" class="onglet disabled:opacity-40" @click="toutRetirer()" :disabled="!poses.length && !caisses.length">Tout retirer</button>
                 </div>
-                <button type="button" class="bouton-vif min-w-[11rem] disabled:bg-encre/20 disabled:text-encre disabled:cursor-not-allowed"
+                <button type="button" class="bouton-vif min-w-[11rem] max-xl:order-4 max-xl:w-full max-xl:min-h-12 disabled:bg-blanc/80 disabled:text-encre/80 disabled:cursor-not-allowed"
                         :disabled="!boutonActif" @click="suivant()" x-text="texteBouton"></button>
             </div>
         </div>

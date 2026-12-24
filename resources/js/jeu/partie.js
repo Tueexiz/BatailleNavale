@@ -29,6 +29,7 @@ import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
 import { sons } from './anime/Sons';
 import { chargement } from './chargement';
 import { iconeNavire } from './modeles';
+import { GRAND_ECRAN, placeLibre } from './placeLibre';
 import { casesDuNavire } from './reglesPlacement';
 
 const CALME = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,7 +65,8 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         aide: null, // numéro de la bulle d'aide affichée (null = fermée)
         iconeNavire,
         ...chargement(), // écran de chargement
-        panneau: null, // ce qui est ouvert par-dessus la mer : 'journal' ou 'menu'
+        panneau: null, // ce qui est ouvert par-dessus la mer : 'journal', 'menu' ou 'flottes' (téléphone)
+        tactile: window.matchMedia('(pointer: coarse)').matches, // au doigt : on adapte la consigne
         filtre: 'tous', // journal : 'tous', 'nous' ou 'eux'
         tousLesTours: false, // en équipe : la liste complète des joueurs est dépliée
         son: !sons.coupe,
@@ -155,13 +157,14 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
         },
         ouvrir(panneau) {
             this.panneau = this.panneau === panneau ? null : panneau;
-            if (this.panneau === 'journal') this.$nextTick(() => this.$refs.fermerJournal.focus());
+            const fermer = { journal: 'fermerJournal', flottes: 'fermerFlottes' }[this.panneau];
+            if (fermer) this.$nextTick(() => this.$refs[fermer].focus());
             scene?.viser(this.vue, true); // la grille se décale pour rester entière à côté du journal
         },
         /** Échap ou bouton Fermer : le clavier revient au bouton qui avait ouvert. */
         fermerPanneau() {
             if (!this.panneau) return;
-            const bouton = this.$refs[this.panneau === 'journal' ? 'boutonJournal' : 'boutonMenu'];
+            const bouton = this.$refs[{ journal: 'boutonJournal', menu: 'boutonMenu', flottes: 'boutonFlottes' }[this.panneau]];
             this.panneau = null;
             scene?.viser(this.vue, true);
             bouton?.focus();
@@ -338,7 +341,7 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                     // Place prise par les panneaux, en pixels (grand écran : un panneau de chaque côté)
                     marges: () => {
                         const droite = this.panneau === 'journal' ? 400 : 264; // le journal ouvert est plus large
-                        return window.innerWidth >= 1280 ? { haut: 128, bas: 70, gauche: 264, droite } : { haut: 110, bas: 64, gauche: 12, droite: 12 };
+                        return window.innerWidth >= GRAND_ECRAN ? { haut: 128, bas: 70, gauche: 264, droite } : placeLibre(this.$refs);
                     },
                 });
                 sons.demarrer(module3D.AMBIANCES[ambiance].sons);
