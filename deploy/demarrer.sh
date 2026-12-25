@@ -9,4 +9,18 @@ if [ "$(php -r 'echo (new PDO("sqlite:".getenv("DB_DATABASE")))->query("select c
   php artisan db:seed --class=CatalogueSeeder --force
 fi
 php artisan view:cache
+# Cache du navigateur : les fichiers de build/ changent de nom à chaque version, on les garde un an.
+# Modèles 3D, sons et images gardent leur nom : une journée.
+export CADDY_SERVER_EXTRA_DIRECTIVES='
+	@compiles {
+		path /build/assets/*
+		file
+	}
+	header @compiles Cache-Control "public, max-age=31536000, immutable"
+	@medias {
+		path /modeles/* /sons/* /images/*
+		file
+	}
+	header @medias Cache-Control "public, max-age=86400"
+'
 exec frankenphp run --config /etc/caddy/Caddyfile
