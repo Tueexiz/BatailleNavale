@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { AMBIANCES } from './anime/Ambiance';
+import { TELEPHONE } from './fluidite';
 
 export const DIRECTION_SOLEIL = new THREE.Vector3(-0.55, 0.62, -0.5).normalize();
 
@@ -253,9 +254,10 @@ export class Mer {
         );
     }
 
-    /** Un plan de 300 × 300 carreaux : minuscules au centre, de plus en plus grands vers l'horizon. */
+    /** Un plan de 300 × 300 carreaux (200 sur téléphone, l'écran est petit) : minuscules au centre, de plus en plus grands vers l'horizon. */
     #creerPlan(finesse) {
-        const forme = new THREE.PlaneGeometry(2, 2, 300, 300).rotateX(-Math.PI / 2);
+        const carreaux = TELEPHONE ? 200 : 300;
+        const forme = new THREE.PlaneGeometry(2, 2, carreaux, carreaux).rotateX(-Math.PI / 2);
         const points = forme.attributes.position;
         const etirer = (u) => u * finesse + 1200 * u ** 7;
         for (let i = 0; i < points.count; i++) points.setXYZ(i, etirer(points.getX(i)), 0, etirer(points.getZ(i)));

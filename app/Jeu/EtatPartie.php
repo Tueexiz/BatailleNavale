@@ -70,6 +70,7 @@ class EtatPartie
                 'nom' => MoteurDeJeu::nomDe($p),
                 'equipe' => $p->equipe,
                 'estIa' => $p->est_ia,
+                'grade' => $p->user?->grade()['nom'], // null pour une IA
                 'placementValide' => $p->placement_valide,
                 // Brouillé : un navire coulé par un de mes tirs brouillés compte encore à flot (sinon ça trahirait le tir)
                 'flotteCoulee' => $p->placement_valide && $p->navires->every(fn ($n) => $n->est_coule && ! in_array($n->id, $naviresCaches)),

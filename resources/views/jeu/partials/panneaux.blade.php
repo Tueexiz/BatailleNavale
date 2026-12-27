@@ -46,6 +46,7 @@
                                 <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="p.equipe === etat.moi.equipe ? 'bg-encre' : 'bg-vif'"></span>
                                 <span class="truncate" :class="p.flotteCoulee && 'line-through'" x-text="p.id === etat.moi.id ? 'Toi' : p.nom"></span>
                                 <span class="sr-only" x-text="p.equipe === etat.moi.equipe ? '(ton camp)' : '(adversaire)'"></span>
+                                <span class="ms-auto ps-2 text-encre/80 font-normal whitespace-nowrap" x-show="p.grade && !sembleAbsent(p)" x-text="p.grade"></span>
                                 <span class="ms-auto text-braise" x-show="sembleAbsent(p)">déconnecté</span>
                             </li>
                         </template>

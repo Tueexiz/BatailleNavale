@@ -123,4 +123,28 @@ class RobustesseTest extends TestCase
         }
         $this->assertSame('placement', $partie->fresh()->statut);
     }
+
+    /** Deux joueurs écrivent en même temps : le second doit attendre, pas échouer (« database is locked »). */
+    public function test_une_transaction_reserve_l_ecriture_des_le_debut(): void
+    {
+        $fichier = tempnam(sys_get_temp_dir(), 'bataille');
+        config(['database.connections.essai' => ['database' => $fichier] + config('database.connections.sqlite')]);
+        $base = \Illuminate\Support\Facades\DB::connection('essai');
+        $base->statement('create table migrations (batch integer)');
+        $autre = new \PDO("sqlite:$fichier", options: [\PDO::ATTR_TIMEOUT => 0]);
+
+        $base->beginTransaction();
+        try {
+            $autre->exec('insert into migrations values (1)');
+            $this->fail("L'autre joueur aurait dû attendre.");
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString('locked', $e->getMessage());
+        }
+        $base->commit();
+        $this->assertSame(1, $autre->exec('insert into migrations values (1)'));
+
+        $base->disconnect();
+        unset($autre);
+        @unlink($fichier);
+    }
 }

@@ -30,6 +30,12 @@ class Partie extends Model
         return $this->hasMany(Participant::class);
     }
 
+    /** Compte au classement : un duel entre deux joueurs. Un salon privé reste amical. */
+    public function estClassee(): bool
+    {
+        return $this->mode === 'joueur' && ! $this->salon?->est_prive;
+    }
+
     /**
      * Taille de la grille selon le nombre de joueurs par équipe.
      * 1 joueur → 10×10. Chaque joueur en plus ajoute de la place pour sa flotte

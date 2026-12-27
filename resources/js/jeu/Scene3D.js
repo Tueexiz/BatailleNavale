@@ -23,6 +23,7 @@ import { sons } from './anime/Sons';
 import { Travelling, Vignette, mettreEnJoue } from './anime/Plateau';
 import { Vie } from './anime/Vie';
 import { Cinematique } from './anime/Cinematique';
+import { Fluidite } from './fluidite';
 
 export { AMBIANCES } from './anime/Ambiance';
 export { ambianceDe } from './anime/ciel';
@@ -165,7 +166,6 @@ export class Scene3D {
 
         // 3. Le renderer
         this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping; // lumière façon cinéma
         this.renderer.shadowMap.enabled = !this.leger;
         conteneur.appendChild(this.renderer.domElement);
@@ -187,6 +187,8 @@ export class Scene3D {
         });
         this.effets = new Effets3D(this.scene);
         this.#installerSoleil();
+        this.fluidite = new Fluidite(this.renderer, this.soleil, () =>
+            this.effets.redimensionner(this.conteneur.clientHeight * this.renderer.getPixelRatio(), this.camera.fov));
         this.habiller(ambiance);
         sons.camera = this.camera;
 
@@ -213,14 +215,32 @@ export class Scene3D {
 
         // Boucle d'animation : appelée ~60 fois par seconde
         this.horloge = new THREE.Timer();
-        this.mesure = { images: 0, duree: 0, niveau: 0 };
+        this.#surveillerPanne();
         this.renderer.setAnimationLoop((temps) => this.#animer(temps));
+    }
+
+    /**
+     * Un téléphone peut reprendre la carte graphique au jeu (longue mise en veille, autre application gourmande) :
+     * l'écran resterait noir. On recharge la page au retour du joueur ; la partie, elle, est sur le serveur.
+     */
+    #surveillerPanne() {
+        this.renderer.domElement.addEventListener('webglcontextlost', () => {
+            if (this.fluidite.partie) return; // c'est nous, en quittant la page
+            const derniere = Number(sessionStorage.getItem('panne-3d') ?? 0);
+            if (Date.now() - derniere < 60000) return; // pas de rechargement en boucle
+            const recharger = () => {
+                if (document.hidden) return;
+                sessionStorage.setItem('panne-3d', Date.now());
+                location.reload();
+            };
+            document.addEventListener('visibilitychange', recharger);
+            recharger();
+        });
     }
 
     #installerSoleil() {
         this.soleil = new THREE.DirectionalLight(0xfff0dc, 3);
         this.soleil.castShadow = true;
-        this.soleil.shadow.mapSize.set(2048, 2048);
         this.soleil.shadow.normalBias = 0.02;
         // La zone ombrée suit la grille regardée
         const demi = this.taille * 0.8;
@@ -536,6 +556,7 @@ export class Scene3D {
     }
 
     #animer(temps) {
+        if (!this.fluidite.aDessiner(temps)) return;
         this.horloge.update(temps);
         const delta = Math.min(this.horloge.getDelta(), 0.1);
         const t = this.horloge.getElapsed(); // secondes écoulées depuis le début
@@ -576,23 +597,7 @@ export class Scene3D {
         }
         this.renderer.render(this.scene, this.camera);
         this.vignette.dessiner(this.renderer, this.scene);
-        this.#surveillerVitesse(delta);
-    }
-
-    /** Le jeu rame ? Toutes les 60 images, on baisse la qualité d'un cran si besoin. */
-    #surveillerVitesse(delta) {
-        const m = this.mesure;
-        m.images++;
-        m.duree += delta;
-        if (m.images < 60) return;
-        if (m.duree / 60 > 1 / 32 && m.niveau < 3 && document.visibilityState === 'visible') {
-            m.niveau++;
-            if (m.niveau === 1) this.renderer.setPixelRatio(1);
-            if (m.niveau === 2) this.soleil.castShadow = false;
-            if (m.niveau === 3) this.renderer.setPixelRatio(0.7);
-            this.effets.redimensionner(this.conteneur.clientHeight * this.renderer.getPixelRatio(), this.camera.fov);
-        }
-        m.images = m.duree = 0;
+        this.fluidite.mesurer(delta);
     }
 
     /* ------------------------- Objets du jeu ------------------------- */

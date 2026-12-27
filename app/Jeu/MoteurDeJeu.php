@@ -132,6 +132,32 @@ class MoteurDeJeu
         });
     }
 
+    /** Crée un duel entre deux joueurs qui cherchaient un adversaire, sans salon. Le sort décide qui commence. */
+    public static function creerDuel(User ...$joueurs): Partie
+    {
+        return DB::transaction(function () use ($joueurs) {
+            $partie = Partie::create([
+                'mode' => 'joueur',
+                'taille_grille' => Partie::tailleGrillePour(1),
+                'statut' => 'placement',
+                'fin_placement_at' => now()->addSeconds(config('jeu.chrono.duree_placement')),
+            ]);
+
+            shuffle($joueurs);
+            foreach ($joueurs as $ordre => $joueur) {
+                $partie->participants()->create([
+                    'user_id' => $joueur->id,
+                    'equipe' => $ordre + 1,
+                    'ordre_tour' => $ordre,
+                    'effets' => ['niveau_depart' => $joueur->niveau],
+                ]);
+            }
+            Salon::changerPresence(array_column($joueurs, 'id'), 'en_partie');
+
+            return $partie;
+        });
+    }
+
     /**
      * Enregistre la flotte et les caisses d'un participant.
      * En équipe, la grille est COMMUNE : on refuse un navire qui chevauche celui d'un coéquipier.
@@ -805,6 +831,7 @@ class MoteurDeJeu
     private function terminer(int $equipeGagnante): void
     {
         $this->cloturer($equipeGagnante);
+        Classement::compter($this->partie, $equipeGagnante);
 
         foreach ($this->partie->participants()->whereNotNull('user_id')->with('user')->get() as $participant) {
             $bareme = $participant->equipe === $equipeGagnante ? self::VICTOIRE : self::DEFAITE;

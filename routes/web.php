@@ -3,11 +3,13 @@
 use App\Http\Controllers\AccueilController;
 use App\Http\Controllers\AmiController;
 use App\Http\Controllers\BoutiqueController;
+use App\Http\Controllers\ClassementController;
 use App\Http\Controllers\InventaireController;
 use App\Http\Controllers\PartieController;
 use App\Http\Controllers\PresenceController;
 use App\Http\Controllers\ProfilController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RechercheController;
 use App\Http\Controllers\SalonController;
 use Illuminate\Support\Facades\Route;
 
@@ -56,6 +58,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/parties/{partie}/temps-ecoule', [PartieController::class, 'tempsEcoule'])->name('parties.temps-ecoule');
     Route::post('/parties/{partie}/presence', [PartieController::class, 'presence'])->name('parties.presence');
     Route::post('/parties/{partie}/forfait', [PartieController::class, 'forfait'])->name('parties.forfait');
+
+    // Duel en ligne : recherche automatique d'un adversaire, et classement
+    Route::get('/recherche', [RechercheController::class, 'index'])->name('recherche');
+    Route::post('/recherche', [RechercheController::class, 'avancer'])->name('recherche.avancer');
+    Route::post('/recherche/quitter', [RechercheController::class, 'quitter'])->name('recherche.quitter');
+    Route::get('/classement', ClassementController::class)->name('classement');
 
     // Salons multijoueur (maquette 06)
     Route::get('/salons', [SalonController::class, 'index'])->name('salons.index');

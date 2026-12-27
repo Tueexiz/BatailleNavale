@@ -24,6 +24,7 @@ function dejaVu(cle) {
 
 export function chargement() {
     let scene3D = null;
+    let ouverture = Promise.resolve(); // tenue quand le joueur a la main
     return {
         avancee: 0.05, // de 0 à 1
         etapeEnCours: 'On remplit la mer',
@@ -49,7 +50,7 @@ export function chargement() {
                 this.etapeEnCours = 'On peint les coques';
                 await attendre(30);
                 const scene = (scene3D = creer(module3D));
-                this.lancerOuverture(scene, avecFilm ? { style: nom, bateaux } : null).catch((e) => this.finDuFilm(e));
+                ouverture = this.lancerOuverture(scene, avecFilm ? { style: nom, bateaux } : null).catch((e) => this.finDuFilm(e));
                 return scene;
             } catch (e) {
                 this.panne = true;
@@ -68,13 +69,17 @@ export function chargement() {
             this.avancee = 1;
             this.voile = 'film'; // l'affiche se fond dans la vraie image
             if (film) {
-                const passer = (e) => e.key !== 'Tab' && film.passer();
+                const passer = (e) => e.key === 'Escape' && film.passer();
                 window.addEventListener('keydown', passer);
                 await attendre(250);
                 await film.jouer();
                 window.removeEventListener('keydown', passer);
             }
             this.finDuFilm();
+        },
+        /** Le film est fini (ou passé) : la grille est à l'écran. */
+        filmFini() {
+            return ouverture;
         },
         passerLeFilm() {
             scene3D?.cinematique?.passer();

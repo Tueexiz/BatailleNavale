@@ -8,6 +8,7 @@ import { Mer, hauteurEau } from './Mer';
 import { Lettres } from './Lettres';
 import { Navire3D } from './Flotte3D';
 import { Effets3D } from './Effets3D';
+import { Fluidite } from './fluidite';
 
 /** Le joueur a demandé moins d'animations dans son système (accessibilité) ? */
 const CALME = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -61,7 +62,6 @@ export class FlotteEnMer {
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 3000);
         this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.shadowMap.enabled = true;
         conteneur.appendChild(this.renderer.domElement);
@@ -87,7 +87,6 @@ export class FlotteEnMer {
         });
 
         this.horloge = new THREE.Timer();
-        this.mesure = { images: 0, duree: 0 };
         this.renderer.setAnimationLoop((temps) => this.#animer(temps));
     }
 
@@ -95,10 +94,10 @@ export class FlotteEnMer {
         const soleil = new THREE.DirectionalLight(0xfff0dc, 3);
         soleil.position.copy(SOLEIL).multiplyScalar(30);
         soleil.castShadow = true;
-        soleil.shadow.mapSize.set(2048, 2048);
         soleil.shadow.normalBias = 0.02;
         Object.assign(soleil.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 70 });
         this.scene.add(soleil);
+        this.fluidite = new Fluidite(this.renderer, soleil, () => this.#redimensionner());
     }
 
     #installerFlotte(coulee) {
@@ -165,6 +164,7 @@ export class FlotteEnMer {
     }
 
     #animer(temps) {
+        if (!this.fluidite.aDessiner(temps)) return;
         this.horloge.update(temps);
         const delta = Math.min(this.horloge.getDelta(), 0.1);
         const t = CALME ? 4 : this.horloge.getElapsed();
@@ -176,7 +176,7 @@ export class FlotteEnMer {
         this.#placerCamera(delta);
         this.lettres.animer();
         this.renderer.render(this.scene, this.camera);
-        this.#surveillerVitesse(delta);
+        this.fluidite.mesurer(delta);
     }
 
     /** La vue choisie + un peu de la souris. Écran étroit : on recule, pour garder le mot entier. */
@@ -188,18 +188,5 @@ export class FlotteEnMer {
         const recul = camera.aspect < 1 ? THREE.MathUtils.clamp(0.93 / camera.aspect, 1, 2) : Math.max(1, 1.6 / camera.aspect);
         camera.position.copy(cible).addScaledVector(ecart, recul);
         camera.lookAt(cible);
-    }
-
-    /** Ordinateur lent : on baisse la résolution une fois. */
-    #surveillerVitesse(delta) {
-        const m = this.mesure;
-        m.images++;
-        m.duree += delta;
-        if (m.images < 90) return;
-        if (m.duree / 90 > 1 / 32 && document.visibilityState === 'visible') {
-            this.renderer.setPixelRatio(0.8);
-            this.#redimensionner();
-        }
-        m.images = m.duree = 0;
     }
 }
