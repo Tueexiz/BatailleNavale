@@ -14,14 +14,14 @@
         <h1 class="sr-only">Bataille Navale</h1>
 
         <nav class="entree absolute top-5 left-5 lg:top-9 lg:left-11 flex gap-5 lg:gap-7" aria-label="Pages">
-            @foreach (['Boutique' => route('boutique'), 'Règles' => route('regles'), 'Profil' => route('profil')] as $nom => $url)
+            @foreach (['Classement' => route('classement'), 'Boutique' => route('boutique'), 'Règles' => route('regles'), 'Profil' => route('profil')] as $nom => $url)
                 <a href="{{ $url }}" class="lien" @mouseenter="montrerPage('{{ mb_strtoupper($nom) }}')" @mouseleave="montrerPage(null)">{{ $nom }}</a>
             @endforeach
         </nav>
 
-        <div class="entree absolute top-14 left-5 lg:top-9 lg:left-auto lg:right-11 flex flex-wrap gap-x-5 lg:gap-x-7" style="--i: 1">
+        <div class="entree absolute top-14 inset-x-5 lg:top-9 lg:left-auto lg:right-11 flex flex-wrap gap-x-4 max-lg:text-[15px] lg:gap-x-7" style="--i: 1">
             <a href="{{ route('profil', ['onglet' => 'amis']) }}" class="lien">{{ $enLigne }} {{ $enLigne > 1 ? 'amis' : 'ami' }} en ligne</a>
-            <span>{{ $joueur->pseudo }}, niveau {{ $joueur->niveau }}</span>
+            <a href="{{ route('classement') }}" class="lien inline-flex items-center gap-1.5"><x-grade :grade="$joueur->grade()" :nom="false" />{{ $joueur->pseudo }}, niveau {{ $joueur->niveau }}</a>
             <span>{{ number_format($joueur->monnaie, 0, ',', ' ') }} pièces</span>
         </div>
 
@@ -35,7 +35,7 @@
                 @csrf
                 <button class="entree" style="--i: 1" data-mode="ia" x-bind="choix('ia')">Contre l'IA</button>
             </form>
-            <a href="{{ route('salons.index', ['equipe' => 1]) }}" class="entree" style="--i: 2" data-mode="duel" x-bind="choix('duel')">Duel en ligne</a>
+            <a href="{{ route('recherche') }}" class="entree" style="--i: 2" data-mode="duel" x-bind="choix('duel')">Duel en ligne</a>
             <a href="{{ route('salons.index', ['equipe' => 2]) }}" class="entree" style="--i: 3" data-mode="equipe" x-bind="choix('equipe')">En équipe</a>
         </div>
 

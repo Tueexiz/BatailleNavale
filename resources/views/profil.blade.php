@@ -42,6 +42,10 @@
                     </div>
                 </div>
                 <div class="flex-1">
+                    <a href="{{ route('classement') }}" class="flex justify-between gap-3 mb-2 lg:mb-3">
+                        <x-grade :grade="$joueur->grade()" class="font-titre lg:text-xl" />
+                        <span><span class="font-titre lg:text-xl">{{ $joueur->points }}</span> points</span>
+                    </a>
                     <div class="flex justify-between text-xs text-encre/80 mb-1">
                         <span>Expérience</span>
                         <span>{{ $joueur->xp }} / {{ $joueur->xpPourNiveauSuivant() }} XP</span>

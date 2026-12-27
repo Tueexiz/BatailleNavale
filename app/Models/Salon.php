@@ -294,6 +294,7 @@ class Salon extends Model
                 'id' => $m->id,
                 'pseudo' => $m->pseudo,
                 'niveau' => $m->niveau,
+                'grade' => $m->grade(),
                 'equipe' => (int) $m->pivot->equipe,
                 'pret' => (bool) $m->pivot->est_pret,
             ])->values()->all(),

@@ -25,7 +25,8 @@ class Sons {
         this.sortie = this.contexte.createGain();
         this.sortie.gain.value = this.coupe ? 0 : 1;
         this.sortie.connect(this.contexte.destination);
-        const reveiller = () => this.contexte.state === 'suspended' && !document.hidden && this.contexte.resume();
+        // Sur iPhone, l'état devient « interrupted » après un appel ou un verrouillage
+        const reveiller = () => this.contexte.state !== 'running' && !document.hidden && this.contexte.resume();
         ['pointerdown', 'keydown'].forEach((nom) => window.addEventListener(nom, reveiller));
         document.addEventListener('visibilitychange', () => (document.hidden ? this.contexte.suspend() : reveiller()));
         await Promise.all([...NOMS, ...Object.keys(BOUCLES)].map((nom) => this.#charger(nom)));

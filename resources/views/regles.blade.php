@@ -14,6 +14,7 @@
         'armes' => ['nom' => 'Les armes spéciales', 'mot' => ['ARMES'], 'vue' => 'Porte-avions'],
         'series' => ['nom' => 'Les séries de tirs', 'mot' => ['SÉRIES'], 'vue' => 'Torpilleur'],
         'equipe' => ['nom' => 'En ligne et en équipe', 'mot' => ['ÉQUIPE'], 'vue' => 'equipe'],
+        'classement' => ['nom' => 'Classement', 'mot' => ['GRADES'], 'vue' => 'Cuirassé'],
         'chrono' => ['nom' => 'Chrono et déconnexion', 'mot' => ['CHRONO'], 'vue' => 'Sous-marin'],
         'questions' => ['nom' => 'Questions', 'mot' => ['QUESTIONS']],
     ]">
@@ -99,6 +100,19 @@
                 <li>Ta flotte est coulée ? Tu tires encore, mais sans armes spéciales.</li>
                 <li>L'équipe qui coule <strong>toutes</strong> les flottes adverses gagne. Si un joueur abandonne, son équipe perd.</li>
             </ul>
+        </x-vitrine-texte>
+
+        <x-vitrine-texte cle="classement" titre="Classement et grades">
+            <p class="vitrine-phrase">Gagne des duels en ligne pour passer de Matelot à Amiral.</p>
+            <ul>
+                <li>« Duel en ligne » te trouve un adversaire tout seul, le plus proche de ton classement.</li>
+                <li>Une victoire rapporte environ 20 points, et plus contre un joueur mieux classé que toi.</li>
+                <li>Une défaite coûte deux fois moins. Tu ne descends jamais sous zéro.</li>
+                <li>Les parties contre l'IA, en équipe et en salon privé ne changent pas tes points.</li>
+            </ul>
+            @auth
+                <p><a href="{{ route('classement') }}" class="lien">Voir le classement</a></p>
+            @endauth
         </x-vitrine-texte>
 
         <x-vitrine-texte cle="chrono" titre="Chrono et déconnexion">

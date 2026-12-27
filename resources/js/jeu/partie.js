@@ -350,7 +350,8 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 scene.cinema = this.cinema;
                 this.dessiner();
                 return scene;
-            }, { style: 'combat', numero: this.etat.partie.id, jouer: !this.etat.historique.length });
+            }, { style: 'combat', numero: this.etat.partie.id, jouer: this.etat.historique.length < 3 }); // en ligne, l'adversaire a pu tirer pendant mon chargement
+            file = this.filmFini(); // les tirs reçus pendant le film sont montrés juste après
             // Les tirs déjà joués (page rechargée, partie reprise), du plus ancien au plus récent
             [...this.etat.historique].reverse().forEach((t) => this.noter(this.texteTir(t), 'info', this.decrireCoup(t)));
             this.noter(this.monTour ? 'La bataille commence. À toi de tirer !' : `La bataille commence. ${this.texteTour}`, 'info');
@@ -358,7 +359,8 @@ export function partie({ etat, urlTir, urlEtat, urlTempsEcoule, urlPresence, url
                 this.noter('Temps de placement écoulé : ta flotte et tes caisses ont été placées au hasard.', 'danger');
             }
             this.decalage = this.etat.partie.maintenant - Date.now();
-            if (!localStorage.getItem('aide-bataille')) this.aide = 0; // première partie : bulles d'aide
+            // Première partie : bulles d'aide, une fois « Au combat » terminé (sinon elles cachent le film)
+            this.filmFini().then(() => !localStorage.getItem('aide-bataille') && (this.aide = 0));
             window.addEventListener('keydown', (e) => {
                 if (e.key.toLowerCase() === 'v') this.regarder(this.vue === 'ennemie' ? 'alliee' : 'ennemie');
                 if (e.key.toLowerCase() === 'm') this.basculerSon();

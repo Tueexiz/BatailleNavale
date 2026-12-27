@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jeu\Classement;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -144,6 +145,33 @@ class User extends Authenticatable implements MustVerifyEmail
     public function participations(): HasMany
     {
         return $this->hasMany(Participant::class);
+    }
+
+    /** Ma partie en ligne pas encore terminée, s'il y en a une. */
+    public function partieEnLigne(): ?Partie
+    {
+        return Partie::where('mode', '!=', 'ia')->whereIn('statut', ['placement', 'en_cours'])
+            ->whereHas('participants', fn ($q) => $q->where('user_id', $this->id))->latest('id')->first();
+    }
+
+    /** Mon grade de marine, selon mes points (rang, nom, image, grade suivant). */
+    public function grade(): array
+    {
+        return Classement::grade((int) $this->points);
+    }
+
+    /** Ma place au classement des duels, ou null si je n'en ai jamais joué. */
+    public function placeAuClassement(): ?int
+    {
+        if (! $this->participations()->whereNotNull('points')->exists()) {
+            return null;
+        }
+
+        // Même ordre que la page : points, puis le plus ancien compte
+        return 1 + self::whereNotNull('email_verified_at')->whereHas('participations', fn ($q) => $q->whereNotNull('points'))
+            ->where(fn ($q) => $q->where('points', '>', $this->points)
+                ->orWhere(fn ($q) => $q->where('points', $this->points)->where('id', '<', $this->id)))
+            ->count();
     }
 
     /** XP nécessaire pour passer au niveau suivant (courbe progressive). */

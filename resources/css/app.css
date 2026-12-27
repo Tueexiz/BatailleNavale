@@ -427,6 +427,34 @@
         @apply fixed inset-0 h-auto z-40; /* téléphone : le film prend tout l'écran */
     }
 
+    /* ---------------- Recherche d'un adversaire et classement ---------------- */
+    .recherche {
+        @apply relative h-dvh lg:min-h-[540px] overflow-hidden text-blanc;
+    }
+    .recherche-bas {
+        @apply absolute inset-x-5 bottom-8 flex flex-col gap-6 lg:inset-x-11 lg:bottom-9 lg:flex-row lg:items-end lg:justify-between;
+        transition: opacity 0.4s;
+    }
+    .recherche-titre {
+        @apply font-semibold text-balance;
+        font-size: clamp(1.9rem, 3.3vw, 3.4rem);
+        line-height: 1.12;
+        letter-spacing: -0.03em;
+        overflow-wrap: anywhere;
+    }
+    .rang {
+        @apply flex items-center gap-3 lg:gap-4 px-3 py-2 lg:py-2.5 rounded-xl;
+    }
+    .rang-moi {
+        @apply bg-bleu;
+    }
+    .rang-place {
+        @apply font-titre text-lg w-8 text-center shrink-0;
+    }
+    .rang-podium {
+        @apply font-affiche text-2xl text-vif;
+    }
+
     /* ---------------- Bataille ---------------- */
     /* Le signe d'un résultat, comme sur la grille */
     .signe {

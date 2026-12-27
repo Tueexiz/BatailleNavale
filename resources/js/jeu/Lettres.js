@@ -98,11 +98,14 @@ export class Lettres {
         return lettres;
     }
 
-    /** À chaque image : refaire la photo de face. */
+    /** À chaque image : refaire la photo de face, si une lettre a bougé depuis la dernière. */
     animer() {
+        const pose = this.actives.map((l) => `${l.id},${l.position.y.toFixed(3)},${l.rotation.z.toFixed(4)},${l.visible}`).join() + this.groupe.children.map((l) => l.position.y.toFixed(3)).join();
+        if (pose === this.pose) return;
+        this.pose = pose;
         const { renderer, scene } = this.monde;
-        const ombres = renderer.shadowMap.autoUpdate;
-        renderer.shadowMap.autoUpdate = false;
+        const { autoUpdate, needsUpdate } = renderer.shadowMap;
+        renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false; // les ombres attendent la vraie image
         scene.overrideMaterial = this.blanc;
         renderer.setRenderTarget(this.photo);
         renderer.setClearColor(0x000000, 1);
@@ -110,6 +113,6 @@ export class Lettres {
         renderer.render(scene, this.oeil);
         renderer.setRenderTarget(null);
         scene.overrideMaterial = null;
-        renderer.shadowMap.autoUpdate = ombres;
+        Object.assign(renderer.shadowMap, { autoUpdate, needsUpdate });
     }
 }

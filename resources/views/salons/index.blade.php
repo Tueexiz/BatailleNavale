@@ -47,7 +47,7 @@
                 </label>
                 <label class="flex items-start gap-2 text-sm text-encre/80">
                     <input type="checkbox" name="est_prive" value="1" class="mt-0.5 rounded bg-white/60 border-encre/40 text-encre focus:ring-encre">
-                    <span>Salon privé <span class="block text-xs text-encre/80">Caché de la liste : on ne le rejoint qu'avec son code ou ton invitation.</span></span>
+                    <span>Salon privé <span class="block text-xs text-encre/80">Caché de la liste : on ne le rejoint qu'avec son code ou ton invitation. Partie amicale, sans points au classement.</span></span>
                 </label>
                 <p class="text-xs text-encre/80">Tu seras l'hôte : tu lances la partie quand tout le monde est prêt. Un code court te permet d'inviter tes amis.</p>
                 <x-primary-button class="w-full">Créer le salon</x-primary-button>

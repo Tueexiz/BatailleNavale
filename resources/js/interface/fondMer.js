@@ -9,7 +9,7 @@
  */
 import gsap from 'gsap';
 
-async function installer(conteneur, options) {
+export async function installer(conteneur, options) {
     try {
         const { FlotteEnMer } = await import('../jeu/FlotteEnMer');
         const flotte = new FlotteEnMer(conteneur, options);
@@ -89,8 +89,8 @@ const DESCRIPTIONS = {
     accueil: 'Choisis ta bataille',
     reprise: "Ta flotte t'attend là où tu l'as laissée",
     ia: 'Tout de suite, à ton rythme, sans chrono',
-    duel: 'Un contre un, face à un vrai joueur',
-    equipe: 'De 2 contre 2 à 16 contre 16',
+    duel: 'On te trouve un adversaire, la victoire compte au classement',
+    equipe: 'Avec tes amis, de 1 contre 1 à 16 contre 16',
 };
 
 export function accueil() {

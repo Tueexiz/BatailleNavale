@@ -68,6 +68,7 @@
                                     {{-- Point foncé : le joueur a la page du salon ouverte (canal de présence) --}}
                                     <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="estConnecte(membre.id) ? 'bg-encre' : 'bg-encre/20'"
                                           :title="estConnecte(membre.id) ? 'Connecté au salon' : 'Absent de la page'"></span>
+                                    <img :src="membre.grade.image" :alt="membre.grade.nom" :title="membre.grade.nom" class="h-6 shrink-0">
                                     <span class="truncate" x-text="membre.pseudo"></span>
                                     <span class="text-xs text-encre/80" x-text="'niv. ' + membre.niveau"></span>
                                     <span x-show="membre.id === etat.hoteId" class="text-xs px-1.5 rounded bg-bleu text-encre">hôte</span>

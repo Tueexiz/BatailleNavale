@@ -14,11 +14,18 @@ import { quandLaPageSeFerme, quandLeJoueurRevient } from '../presence';
 export function invitations(moiId, urlPresence, intervallePresence = 15) {
     return {
         liste: [],
+        duel: null, // { de, grade } : un joueur présent sur le site cherche un adversaire
 
         init() {
-            window.Echo.private(`App.Models.User.${moiId}`).listen('InvitationSalon', (e) => {
-                this.liste.push({ id: Date.now(), ...e });
-            });
+            let effacer = null;
+            window.Echo.private(`App.Models.User.${moiId}`)
+                .listen('InvitationSalon', (e) => this.liste.push({ id: Date.now(), ...e }))
+                .listen('RechercheLancee', (e) => {
+                    if (window.location.pathname === '/recherche') return; // je cherche déjà : on va se trouver
+                    this.duel = e;
+                    clearTimeout(effacer);
+                    effacer = setTimeout(() => (this.duel = null), 30000);
+                });
 
             const signeDeVie = () => window.axios.post(urlPresence).catch(() => {});
             signeDeVie(); // tout de suite : efface un éventuel « départ » envoyé par la page précédente
